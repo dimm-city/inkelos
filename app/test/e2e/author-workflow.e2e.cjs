@@ -391,7 +391,11 @@ describe('packaged and development author workflows', function() {
         const output = path.join(projectDir, 'web'); await fs.mkdir(output);
         await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, output);
         await webAction('.web-export', 'Export for web...');
-        await page.waitForFunction(directory => require('fs').existsSync(directory + '/story.js'), output);
+        // HTML is written last, after the story, runtime and template assets.
+        await page.waitForFunction(directory => {
+            try { return require('fs').readFileSync(directory + '/index.html', 'utf8').trimEnd().endsWith('</html>'); }
+            catch { return false; }
+        }, output);
         await web.goto(pathToFileURL(path.join(output, 'index.html')).href);
         await web.getByRole('link', { name: 'Enter', exact: true }).click(); await paintedText(web, 'Coins: 7.');
         const jsonTarget = path.join(projectDir, 'story.json');
