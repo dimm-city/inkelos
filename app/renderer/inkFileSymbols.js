@@ -1,4 +1,3 @@
-const assert = require("assert");
 const _ = require("lodash");
 
 function InkFileSymbols(inkFile, events) {
@@ -13,10 +12,16 @@ function InkFileSymbols(inkFile, events) {
     this.externals = new Set();
     this.vocabWords = new Set();
 
-    this.inkFile.document.on("change", () => {
+    this.stopObserving = this.inkFile.document.onChange(() => {
         this.dirty = true;
         this.scheduleParse();
     });
+}
+
+InkFileSymbols.prototype.dispose = function() {
+    clearTimeout(this.parseTimeout);
+    this.parseTimeout = null;
+    this.stopObserving();
 }
 
 InkFileSymbols.prototype.scheduleParse = function() {
@@ -30,6 +35,10 @@ InkFileSymbols.prototype.scheduleParse = function() {
 }
 
 InkFileSymbols.prototype.parse = function() {
+
+    // Navigation can request a parse before the debounce fires. Do the work once.
+    clearTimeout(this.parseTimeout);
+    this.parseTimeout = null;
 
     var includes = [];
     var lastIncludeRow = -1;
@@ -228,7 +237,7 @@ function symbolWithinIndex(rangeIndex, pos, includeFlows=true, includeVars=true)
             nextRangeElement = rangeIndex[i+1];
             isValidSymbol = ((nextRangeElement.symbol.flowType && includeFlows) || (nextRangeElement.symbol.varType && includeVars))
         }
-        if( (!nextRangeElement || pos.row < nextRangeElement.rowStart )) {
+        if( pos.row >= rangeIndex[i].rowStart && (!nextRangeElement || pos.row < nextRangeElement.rowStart) ) {
             var symbol = rangeIndex[i].symbol;
             isValidSymbol = ((symbol.flowType && includeFlows) || (symbol.varType && includeVars))
             if (isValidSymbol){

@@ -19,6 +19,7 @@ var fileIdCounter = 0;
 function InkFile(anyPath, mainInkFile, isBrandNew, inkMode, events) {
     
     this.id = fileIdCounter++;
+    this.disposed = false;
     this.inkMode = inkMode;
 
     // Default filename if creating a new file, and passed null to constructor
@@ -95,7 +96,7 @@ function InkFile(anyPath, mainInkFile, isBrandNew, inkMode, events) {
         }
     });
     
-    this.document.on("change", () => {
+    this.stopObservingDocument = this.document.onChange(() => {
         this.hasUnsavedChanges = true;
         this.compilerVersionDirty = true;
         
@@ -131,6 +132,14 @@ InkFile.prototype.absolutePath = function() {
 
 InkFile.prototype.getValue = function() {
     return this.document.getValue();
+}
+
+InkFile.prototype.dispose = function() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.stopObservingDocument();
+    this.symbols.dispose();
+    this.document.dispose();
 }
 
 InkFile.prototype.setValue = function(text) {
@@ -190,12 +199,6 @@ InkFile.prototype.save = function(afterSaveCallback) {
     }
 }
 
-InkFile.prototype.deleteFromDisk = function() {
-    var absPath = this.absolutePath();
-    if( absPath )
-        fs.exists(absPath, (exists) => { if( exists ) fs.unlink(absPath) });
-}
-
 InkFile.prototype.tryLoadFromDisk = function(loadCallback) {
 
     // Simplify code below by using a fallback
@@ -208,12 +211,14 @@ InkFile.prototype.tryLoadFromDisk = function(loadCallback) {
     }
 
     fs.stat(absPath, (err, stats) => {
+        if (this.disposed) return;
         if( err || !stats.isFile() ) { 
-            loadCallback(err.message || "ink file not found");
+            loadCallback(err ? err.message : "ink file not found");
             return;
         }
 
         fs.readFile(absPath, 'utf8', (err, data) => {
+            if (this.disposed) return;
             if( err ) {
                 console.error("Failed to load include at: "+absPath);
                 loadCallback(err.message);

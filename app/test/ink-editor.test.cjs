@@ -4,7 +4,6 @@ const { EditorState, EditorSelection, Compartment, StateEffect } = require('@cod
 const { undo, redo, undoDepth } = require('@codemirror/commands');
 const { ensureSyntaxTree, foldedRanges, foldEffect, codeFolding } = require('@codemirror/language');
 const { CompletionContext } = require('@codemirror/autocomplete');
-const { EventEmitter } = require('node:events');
 const { InkMode, tokenAt, inkFold } = require('../renderer/inkLanguage.js');
 const { InkDocument } = require('../renderer/inkDocument.js');
 const { InkFileSymbols } = require('../renderer/inkFileSymbols.js');
@@ -101,7 +100,7 @@ test('disk reload clears undo while preserving presentation preferences and clam
     doc.dispatch({ effects: preference.reconfigure(EditorState.tabSize.of(8)) });
     doc.dispatch({ changes: { from: 8, insert: ' edit' }, selection: { anchor: 13 } });
     assert.equal(undoDepth(doc.state), 1);
-    let changes = 0; doc.on('change', () => changes++);
+    let changes = 0; doc.onChange(() => changes++);
     doc.setValue('disk', true);
     assert.equal(doc.getValue(), 'disk');
     assert.equal(doc.state.selection.main.head, 4);
@@ -131,7 +130,7 @@ test('multiple selections replace together and undo together', () => {
 
 test('symbol parsing retains includes, metadata, function flags and nested source locations', () => {
     const source = '# title: Test\nINCLUDE chapter.ink\nVAR coins = 1\nEXTERNAL greet(name)\n=== function twice(x) ===\n~ return x * 2\n=== start ===\n= shop\n* (buy) Buy -> shop\n- (paid) Paid\n';
-    const file = { document: new EventEmitter(), inkMode: mode, getValue: () => source };
+    const file = { document: new InkDocument(source, mode), inkMode: mode, getValue: () => source };
     let includes; const symbols = new InkFileSymbols(file, { includesChanged: value => includes = value });
     symbols.parse();
     assert.deepEqual(includes, ['chapter.ink']);

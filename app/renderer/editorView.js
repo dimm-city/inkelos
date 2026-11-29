@@ -9,7 +9,7 @@ const { lintGutter, setDiagnostics, setDiagnosticsEffect } = require("@codemirro
 const { tokenAt } = require("./inkLanguage.js");
 const { inkCompleter } = require("./inkCompleter.js");
 
-let activeFile = null, savedCursorPos = null, savedScrollSnapshot = null;
+let activeDocument = null, stopObservingDocument = () => {}, savedCursorPos = null, savedScrollSnapshot = null;
 let annotations = [], autoCompleteDisabled = false;
 let events = { change() {}, jumpToInclude() {}, jumpToSymbol() {}, changedLine() {}, navigate() {} };
 const completion = new Compartment();
@@ -97,7 +97,7 @@ const editor = new CodeMirror({
     state: EditorState.create({ extensions }),
     dispatchTransactions(transactions, view) {
         view.update(transactions);
-        if (activeFile) activeFile.document.update(transactions);
+        if (activeDocument) activeDocument.update(transactions);
         if (transactions.some(tr => tr.selection) && !transactions.some(tr => tr.docChanged)) events.changedLine(cursorPosition());
     }
 });
@@ -120,8 +120,8 @@ function gotoPosition(pos) {
 exports.EditorView = {
     clearErrors: () => setErrors([]),
     setEvents: e => { events = e; },
-    getValue: () => activeFile ? activeFile.getValue() : editor.state.doc.toString(),
-    setValue: value => activeFile.document.setValue(value),
+    getValue: () => activeDocument ? activeDocument.getValue() : editor.state.doc.toString(),
+    setValue: value => activeDocument.setValue(value),
     insert: text => editor.dispatch(editor.state.replaceSelection(text)),
     gotoLine(row, column = 0) {
         const line = editor.state.doc.line(Math.max(1, Math.min(row, editor.state.doc.lines)));
@@ -130,13 +130,11 @@ exports.EditorView = {
     addError: error => setErrors([...annotations, error]), setErrors,
     setFiles: files => { inkCompleter.inkFiles = files; },
     showInkFile(file) {
-        if (activeFile) {
-            activeFile.document.removeListener("change", documentChanged);
-            activeFile.document.detach();
-        }
-        activeFile = file;
-        file.document.attach(editor, extensions);
-        file.document.on("change", documentChanged);
+        stopObservingDocument();
+        if (activeDocument) activeDocument.detach();
+        activeDocument = file.document;
+        activeDocument.attach(editor, extensions);
+        stopObservingDocument = activeDocument.onChange(documentChanged);
         // An inactive file may still have the old completion preference in its state.
         editor.dispatch({ effects: completion.reconfigure(completionExtension()) });
         setErrors([]);

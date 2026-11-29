@@ -114,6 +114,7 @@ InkProject.prototype.addNewInclude = function(newIncludePath, addToMainInk) {
 // - Load any newly discovered includes
 // - Refresh nav hierarchy in sidebar
 InkProject.prototype.refreshIncludes = function() {
+    if (this.disposed) return;
 
     var existingRelFilePaths = _.map(_.without(this.files, this.mainInk), f => f.relativePath());
 
@@ -156,6 +157,7 @@ InkProject.prototype.refreshIncludes = function() {
         includeRelPathsToLoad.forEach(newIncludeRelPath => {
             let absPath = path.join(this.mainInk.projectDir, newIncludeRelPath);
             fs.stat(absPath, (err, stats) => {
+                if (this.disposed) return;
                 // If it exists, and double check that it hasn't already been created during the async fs.stat
                 if( !!stats && stats.isFile() &&  !_.some(this.files, f => f.relativePath() == newIncludeRelPath) ) {
                     let newFile = this.createInkFile(newIncludeRelPath, isBrandNew = false, err => {
@@ -291,7 +293,7 @@ InkProject.prototype.startFileWatching = function() {
         var inkFile = _.find(this.files, f => f.relativePath() == relPath);
         if( inkFile ) {
             if( !inkFile.hasUnsavedChanges && inkFile != this.mainInk ) {
-                this.deleteInkFile(inkFile);
+                this.removeInkFile(inkFile);
             }
             this.scheduleBrowserPreview();
         }
@@ -583,7 +585,18 @@ InkProject.prototype.tryClose = function() {
 
 
 InkProject.prototype.closeImmediate = function() {
+    this.dispose();
     ipcRenderer.send("project-final-close");
+}
+
+InkProject.prototype.dispose = function() {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.fileWatcher) {
+        this.fileWatcher.removeAllListeners();
+        this.fileWatcher.close();
+    }
+    for (const file of this.files) file.dispose();
 }
 
 InkProject.prototype.inkFileWithRelativePath = function(relativePath) {
@@ -594,14 +607,13 @@ InkProject.prototype.inkFileWithId = function(id) {
     return _.find(this.files, f => f.id == id);
 }
 
-InkProject.prototype.deleteInkFile = function(inkFile) {
+InkProject.prototype.removeInkFile = function(inkFile) {
 
     if( this.activeInkFile == inkFile )
         this.showInkFile(this.mainInk);
 
-    inkFile.deleteFromDisk();
-
-    this.files.remove(inkFile);
+    this.files = this.files.filter(file => file !== inkFile);
+    inkFile.dispose();
 
     NavView.setFiles(this.mainInk, this.files);
     EditorView.setFiles(this.files);
@@ -721,6 +733,7 @@ InkProject.loadProject = function(mainInkPath) {
 }
 
 InkProject.setProject = function(project) {
+    if (InkProject.currentProject && InkProject.currentProject !== project) InkProject.currentProject.dispose();
     InkProject.currentProject = project;
     InkProject.events.newProject(project);
 }

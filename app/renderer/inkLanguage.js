@@ -1,5 +1,6 @@
 const { StreamLanguage, HighlightStyle, syntaxHighlighting, foldService, ensureSyntaxTree } = require("@codemirror/language");
 const { Tag } = require("@lezer/highlight");
+const { InkTokenizer } = require("./inkTokenizer.js");
 
 // Preserve Inky's Ink token names: highlighting, symbols and code links share them.
 function inkRules(instructionPrefix) {
@@ -507,8 +508,6 @@ function inkRules(instructionPrefix) {
         }, {
             include: "#multiLineLogic"
         }, {
-            include: "#endOfSection"
-        }, {
             include: "#logicLine"
         }, {
             include: "#mixedContent"
@@ -516,14 +515,12 @@ function inkRules(instructionPrefix) {
             include: "#customInstruction"
         }],
 
-        // This will be added when overriden in project settings
-        // "#customInstruction": [{
-        // }],
+        "#customInstruction": [],
     }
     
 
     if (instructionPrefix) rules["#customInstruction"] = [{
-        regex: new RegExp("(\\s*)(" + instructionPrefix + ")(.*)"),
+        regex: new RegExp("^(\\s*)(" + String(instructionPrefix).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(.*)"),
         token: ["customInstruction", "customInstruction.punctuation", "customInstruction"]
     }];
     return rules;
@@ -539,29 +536,12 @@ function tokenName(type) {
     return name;
 }
 
-// The existing grammar only needs ordered regexes, includes and a context stack.
-// Matching the next rule (rather than scanning character by character) keeps prose cheap.
+// CodeMirror consumes the same pure lexer as source-symbol analysis.
 class InkMode {
     constructor(instructionPrefix = "") {
-        const definitions = inkRules(instructionPrefix), compiled = new Map();
-        function expand(rules) {
-            return rules.flatMap(rule => rule.include ? expand(definitions[rule.include] || []) : [rule]);
-        }
-        function compile(rules) {
-            if (compiled.has(rules)) return compiled.get(rules);
-            const state = { rules: [], defaultToken: "text" };
-            compiled.set(rules, state);
-            state.rules = expand(rules).filter(rule => {
-                if (rule.defaultToken) state.defaultToken = rule.defaultToken;
-                return rule.regex;
-            }).map(rule => {
-                for (const type of [].concat(rule.token || [])) if (type) tokenName(type);
-                return { ...rule, regex: new RegExp(rule.regex.source, "dg"), push: rule.push && compile(rule.push) };
-            });
-            tokenName(state.defaultToken);
-            return state;
-        }
-        this.start = compile(definitions.start);
+        this.tokenizer = new InkTokenizer(inkRules(instructionPrefix));
+        this.start = this.tokenizer.start;
+        for (const type of this.tokenizer.tokenTypes) tokenName(type);
         const mode = this;
         this.language = StreamLanguage.define({
             name: "ink",
@@ -588,49 +568,13 @@ class InkMode {
     }
 
     tokenizeLine(line, stack = [this.start]) {
-        const tokens = [];
-        function emit(type, from, to) {
-            if (to <= from) return;
-            const last = tokens[tokens.length - 1];
-            if (last && last.type === type && last.end === from) {
-                last.end = to; last.value += line.slice(from, to);
-            } else tokens.push({ type, value: line.slice(from, to), start: from, end: to });
-        }
-        let pos = 0;
-        // Empty end-of-line transitions must be allowed to unwind nested contexts.
-        for (let transitions = 0; transitions < line.length * 4 + 100; transitions++) {
-            const state = stack[stack.length - 1];
-            let rule, match;
-            for (const candidate of state.rules) {
-                candidate.regex.lastIndex = pos;
-                const found = candidate.regex.exec(line);
-                if (found && (!match || found.index < match.index)) { rule = candidate; match = found; }
-                if (match && match.index === pos) break;
-            }
-            if (!match) { emit(state.defaultToken, pos, line.length); break; }
-            emit(state.defaultToken, pos, match.index);
-            const end = match.index + match[0].length;
-            if (Array.isArray(rule.token)) {
-                rule.token.forEach((type, i) => {
-                    const range = match.indices[i + 1];
-                    if (range) emit(type, range[0], range[1]);
-                });
-            } else emit(rule.token || state.defaultToken, match.index, end);
-            if (rule.push) stack.push(rule.push);
-            else if (rule.next === "pop" && stack.length > 1) stack.pop();
-            else if (rule.next === "start") stack.splice(0, stack.length, this.start);
-            if (end === pos && stack[stack.length - 1] === state) break;
-            pos = end;
-        }
-        return tokens;
+        return this.tokenizer.tokenizeLine(line, stack);
     }
 
-    *tokens(text) {
-        const stack = [this.start];
-        for (const [row, line] of text.split(/\r\n?|\n/).entries()) {
-            for (const token of this.tokenizeLine(line, stack)) yield { ...token, row };
-        }
+    tokens(text) {
+        return this.tokenizer.tokens(text);
     }
+
 }
 
 function tokenAt(state, pos) {
@@ -645,10 +589,17 @@ function inkFold(state, from) {
     const line = state.doc.lineAt(from), heading = /^\s*(=+)\s*(?:function\s+)?\w+/;
     const match = heading.exec(line.text);
     if (!match) return null;
+    const declaration = tokenAt(state, line.from + line.text.indexOf("=") + 1);
+    if (!declaration || !declaration.type.startsWith("flow.")) return null;
     let end = line;
     for (let i = line.number + 1; i <= state.doc.lines; i++) {
         const next = state.doc.line(i), boundary = heading.exec(next.text);
-        if (boundary && (match[1].length === 1 || boundary[1].length > 1)) break;
+        if (boundary) {
+            const token = tokenAt(state, next.from + next.text.indexOf("=") + 1);
+            // An unfinished parse cannot establish a safe boundary yet.
+            if (!token) return null;
+            if (token.type.startsWith("flow.") && (match[1].length === 1 || boundary[1].length > 1)) break;
+        }
         if (next.length) end = next;
     }
     return end.number > line.number ? { from: line.to, to: end.to } : null;
