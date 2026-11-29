@@ -1,4 +1,4 @@
-// Browser-level CSS contract: all toolbar actions remain visible and keyboard
+// Browser-level CSS contract: contextual toolbar actions remain usable and keyboard
 // focusable, and opening Problems leaves actual space for the editor/player.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -47,12 +47,18 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                     window.previewView = load(previewSource).createPreviewPane(document.querySelector('#preview-pane'), { selectMode() {} });
                     window.previewView.setState({ previewMode: 'web', previewStatus: 'waiting' });
                 }, components);
+                await page.waitForFunction(() => {
+                    const content = document.querySelector('.window-content');
+                    const footer = document.querySelector('#workspace-status').getBoundingClientRect();
+                    return Math.abs(parseFloat(getComputedStyle(content).getPropertyValue('--ui-status-height')) - footer.height) < 1;
+                });
                 const layout = await page.evaluate(() => {
                     const rect = element => { const { x, y, width, height, right, bottom } = element.getBoundingClientRect(); return { x, y, width, height, right, bottom }; };
                     const toolbar = document.querySelector('#toolbar');
                     return {
+                        navigation: rect(toolbar.querySelector('.story-toolbar__navigation')), previewTools: rect(toolbar.querySelector('.preview-modes')), footer: rect(document.querySelector('#workspace-status')),
                         viewport: innerWidth, toolbar: rect(toolbar), main: rect(document.querySelector('#main')), authorStatus: rect(document.querySelector('#author-status')), panel: rect(document.querySelector('#problems-panel')),
-                        buttons: [...toolbar.querySelectorAll('button')].map(button => ({ name: button.textContent.trim() || button.getAttribute('aria-label'), ...rect(button), clipped: button.scrollWidth > button.clientWidth + 1 })),
+                        buttons: [...toolbar.querySelectorAll('button')].filter(button => button.getBoundingClientRect().width > 0).map(button => ({ name: button.textContent.trim() || button.getAttribute('aria-label'), ...rect(button), clipped: button.scrollWidth > button.clientWidth + 1 })),
                         overflow: document.documentElement.scrollWidth > innerWidth,
                         selectScheme: getComputedStyle(document.querySelector('#problem-severity')).colorScheme,
                         textColors: [...document.querySelectorAll('#problems-panel .problem-severity, #problems-panel .problem-location, #problems-panel .problem-message')].map(element => ({foreground: getComputedStyle(element).color, background: getComputedStyle(document.querySelector('#problems-panel')).backgroundColor}))
@@ -71,11 +77,26 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                     assert(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y, `${width}px: ${a.name} overlaps ${b.name}`);
                 }
                 assert(layout.main.y >= layout.toolbar.bottom - 1, 'editor/player overlaps toolbar');
-                assert(layout.authorStatus.y >= layout.toolbar.bottom - 1, 'file status overlaps toolbar');
-                assert(layout.main.y >= layout.authorStatus.bottom - 1, 'file status overlays editor/preview');
+                assert(Math.abs(layout.previewTools.x - width / 2) < 1, 'Toolbar is split into equal halves');
+                assert(Math.abs(layout.main.y - layout.toolbar.bottom) < 1, 'No extra status or preview row above the workspace');
+                assert(layout.authorStatus.y >= layout.main.bottom - 1, 'File status belongs below the workspace');
+                assert(Math.abs(layout.authorStatus.right - (width - 8)) < 1, 'File status aligns to bottom right');
+                assert(layout.panel.bottom <= layout.footer.y + 1, 'Problems overlaps the status bar');
                 assert(layout.main.bottom <= layout.panel.y + 1, 'Problems overlays editor/player instead of occupying space');
                 assert(layout.main.height > 100, 'Problems leaves too little editing space');
                 assert(!layout.overflow, 'window has horizontal overflow');
+                await page.evaluate(() => {
+                    document.querySelector('.step-back').hidden = true;
+                    document.querySelector('.rewind').textContent = 'Rewind';
+                    document.querySelector('#web-status').hidden = false;
+                    document.querySelector('#web-status').open = true;
+                });
+                const options = await page.locator('.web-options').boundingBox();
+                assert(options.x >= width / 2 && options.x + options.width <= width, 'Web options stay inside the right toolbar half');
+                for (const button of await page.locator('.web-options button').all()) {
+                    assert.equal(await button.evaluate(element => element.scrollWidth > element.clientWidth + 1), false, 'Web option labels wrap without clipping');
+                }
+                await page.locator('#web-status').evaluate(menu => { menu.open = false; });
                 await page.locator('.problems-toggle').focus();
                 const outline = await page.locator('.problems-toggle').evaluate(element => getComputedStyle(element).outlineStyle);
                 assert.notEqual(outline, 'none', 'keyboard focus has no visible indicator');
@@ -93,11 +114,11 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                 const conflictLayout = await page.evaluate(() => ({
                     mainTop: document.querySelector('#main').getBoundingClientRect().top,
                     mainBottom: document.querySelector('#main').getBoundingClientRect().bottom,
-                    statusBottom: document.querySelector('#author-status').getBoundingClientRect().bottom,
+                    statusTop: document.querySelector('#author-status').getBoundingClientRect().top,
                     panelTop: document.querySelector('#problems-panel').getBoundingClientRect().top,
                     overflow: document.documentElement.scrollWidth > innerWidth
                 }));
-                assert(conflictLayout.mainTop >= conflictLayout.statusBottom - 1, 'conflict/recovery prompt overlays editor/preview');
+                assert(conflictLayout.mainBottom <= conflictLayout.statusTop + 1, 'conflict/recovery prompt overlays editor/preview');
                 assert(conflictLayout.mainBottom <= conflictLayout.panelTop + 1, 'Problems overlaps conflict workspace');
                 assert(conflictLayout.mainBottom - conflictLayout.mainTop > 100, 'conflict/recovery feedback leaves too little editing space');
                 assert(!conflictLayout.overflow, 'conflict/recovery prompt widens window');

@@ -15,32 +15,40 @@ function fixture() {
     return { window, document: window.document, root, pane, calls };
 }
 test('preview modes retain both views and expose a named native switch', () => {
-    const { root, pane, calls } = fixture();
+    const { document, root, pane, calls } = fixture();
     const player = root.querySelector('#player'), frame = root.querySelector('iframe');
     assert.equal(player.hidden, false); assert.equal(root.querySelector('#web-preview').hidden, true);
-    root.querySelector('[data-preview-mode=web]').click(); assert.deepEqual(calls, ['web']);
+    document.querySelector('[data-preview-mode=web]').click(); assert.deepEqual(calls, ['web']);
     pane.setState({ previewMode: 'web', previewStatus: 'waiting' });
     assert.equal(player.hidden, true); assert.equal(root.querySelector('#web-preview').hidden, false);
-    assert.equal(root.querySelector('[data-preview-mode=web]').getAttribute('aria-pressed'), 'true');
+    assert.equal(document.querySelector('[data-preview-mode=web]').getAttribute('aria-pressed'), 'true');
     pane.setState({ previewMode: 'debug' });
     assert.equal(root.querySelector('#player'), player); assert.equal(root.querySelector('iframe'), frame);
     assert.equal(player.hidden, false);
 });
 test('preview waits for successful builds and keeps last-good iframe during errors/dirty updates', () => {
-    const { root, pane } = fixture(), frame = root.querySelector('iframe');
+    const { document, root, pane } = fixture(), frame = root.querySelector('iframe');
+    const status = document.querySelector('.preview-status');
+    assert(document.querySelector('#workspace-status .preview-status'), 'Preview messages share the bottom status bar');
+    assert.equal(root.querySelector('[role=status]'), null);
     pane.setState({ previewMode: 'web', previewStatus: 'waiting' });
     assert.equal(frame.hasAttribute('src'), false);
     const url = 'http://127.0.0.1:4321/private-session/';
     pane.setState({ previewUrl: url, previewStatus: 'ready', templateName: '<Custom>' });
     assert.equal(frame.getAttribute('src'), url);
-    pane.setDirty(true); assert.match(root.querySelector('[role=status]').textContent, /Save to update/);
+    assert.equal(status.hidden, true, 'A healthy preview has no permanent help row');
+    pane.setDirty(true); assert.match(status.textContent, /Save to update/);
+    assert.equal(status.hidden, false);
     pane.setState({ previewStatus: 'error', previewError: '<missing target>' });
     assert.equal(frame.getAttribute('src'), url);
-    assert.match(root.querySelector('[role=status]').textContent, /last successful/);
-    assert(root.textContent.includes('<missing target>')); assert.equal(root.querySelector('missing'), null);
+    assert.equal(status.hidden, false, 'Last-good build errors remain visible');
+    assert.match(status.textContent, /last successful/);
+    assert(status.textContent.includes('<missing target>')); assert.equal(status.querySelector('missing'), null);
     pane.setDirty(false); pane.setState({ previewStatus: 'ready', previewError: null, templateRestarted: true });
-    assert.match(root.querySelector('[role=status]').textContent, /Template changed/);
+    assert.match(status.textContent, /Template changed/);
     assert.equal(frame.getAttribute('src'), url);
+    pane.setState({ previewMode: 'debug' });
+    assert.equal(status.hidden, true, 'Web messages do not appear in Debug');
 });
 test('preview frame only accepts loopback HTTP exports and has minimal sandbox permissions', () => {
     const { root, pane } = fixture(), frame = root.querySelector('iframe');

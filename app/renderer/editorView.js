@@ -13,7 +13,10 @@ let activeDocument = null, stopObservingDocument = () => {}, savedCursorPos = nu
 let annotations = [], autoCompleteDisabled = false;
 let events = { change() {}, jumpToInclude() {}, jumpToSymbol() {}, changedLine() {}, navigate() {} };
 const completion = new Compartment();
-const completionExtension = () => autoCompleteDisabled ? [] : autocompletion({ override: [context => inkCompleter.complete(context)] });
+const completionExtension = () => autocompletion({
+    activateOnTyping: !autoCompleteDisabled,
+    override: [context => inkCompleter.complete(context)]
+});
 
 const diagnosticLines = StateField.define({
     create: () => Decoration.none,

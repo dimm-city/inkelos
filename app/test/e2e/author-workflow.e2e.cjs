@@ -34,7 +34,11 @@ async function menu(label) {
 
 // Legacy fixtures predate the toolbar. Current UI presence is covered by the DOM contract tests.
 async function webAction(selector, nativeLabel, nativeId) {
-    if (await page.locator(selector).count()) return page.locator(selector).click();
+    if (await page.locator(selector).count()) {
+        await page.getByRole('button', { name: 'Web', exact: true }).click();
+        await page.locator('#web-status summary').click();
+        return page.locator(selector).click();
+    }
     if (nativeId) return app.evaluate(({ Menu }, id) => Menu.getApplicationMenu().getMenuItemById(id).click(), nativeId);
     return menu(nativeLabel);
 }
@@ -250,7 +254,10 @@ describe('packaged and development author workflows', function() {
         await page.locator('.cm-tooltip-autocomplete li').filter({ hasText: 'shop' }).first().click();
         assert((await value()).endsWith('-> shop'));
         await page.evaluate(() => require('./editorView.js').EditorView.setAutoCompleteDisabled(true));
-        await page.keyboard.press('Control+Space'); assert.equal(await page.locator('.cm-tooltip-autocomplete').count(), 0);
+        await setValue(mainSource + '\n-> sh'); await go(9, 5);
+        await page.keyboard.press('Control+Space');
+        await page.locator('.cm-tooltip-autocomplete li').filter({ hasText: 'shop' }).first().waitFor({ timeout: 2000 });
+        await page.keyboard.press('Escape');
         await setValue(mainSource + '\n-> missing_target\n');
         await page.locator('#editor .cm-lint-marker-error').waitFor();
         await setValue(mainSource); await page.waitForFunction(() => !document.querySelector('#editor .cm-lint-marker-error'));
@@ -286,7 +293,9 @@ describe('packaged and development author workflows', function() {
         await page.waitForFunction(scroll => Math.abs(document.querySelector('#editor .cm-scroller').scrollTop - scroll) < 50, saved.scroll);
         testStage = 'checking reload undo and autocomplete preference';
         const reloaded = await value(); await page.keyboard.press(modifier + '+z'); assert.equal(await value(), reloaded);
-        await page.keyboard.press('Control+Space'); assert.equal(await page.locator('.cm-tooltip-autocomplete').count(), 0);
+        await page.keyboard.press('Control+Space');
+        await page.locator('.cm-tooltip-autocomplete').waitFor({ timeout: 2000 });
+        await page.keyboard.press('Escape');
         testStage = 'playing reloaded story';
         await page.locator('#player .innerText.active p.choice a').filter({ hasText: 'Enter' }).click();
         await paintedText(page, 'Balance: 7.');

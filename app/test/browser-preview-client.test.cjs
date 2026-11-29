@@ -43,11 +43,12 @@ async function fixture() {
     };
 }
 
-test('healthy preview notices show late template readiness, offer no restart, and disappear', async function() {
+test('healthy preview is quiet until an update, with no startup readiness overlay', async function() {
     const game = await fixture();
-    assert.match(game.root.querySelector('[role=status]').textContent, /Updates reload/);
+    assert.equal(game.host.hidden, true);
     game.window.inkyPreview.accept(async () => {});
-    assert.match(game.root.querySelector('[role=status]').textContent, /Ready/);
+    assert.equal(game.host.hidden, true);
+    game.events.onopen(); assert.equal(game.host.hidden, true);
     assert.equal(game.root.querySelector('[data-action=restart]').hidden, true);
     game.expire();
     assert.equal(game.host.hidden, true);

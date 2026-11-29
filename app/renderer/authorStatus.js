@@ -34,10 +34,11 @@ function createAuthorStatus(root, actions, translate = value => value) {
         controls.append(button); buttons[name] = button;
     }
     const content = root.closest('.window-content') || root.parentElement;
-    const measure = () => content.style.setProperty('--ui-author-status-height', root.getBoundingClientRect().height + 'px');
+    const footer = root.closest('#workspace-status') || root;
+    const measure = () => content.style.setProperty('--ui-status-height', footer.getBoundingClientRect().height + 'px');
     const Observer = root.ownerDocument.defaultView.ResizeObserver;
     const observer = Observer ? new Observer(measure) : null;
-    if (observer) observer.observe(root);
+    if (observer) observer.observe(footer);
     const setText = (element, text) => { if (element.textContent !== text) element.textContent = text; };
     function render() {
         const text = state.filename + ' · ' + translate(phases[state.phase] || phases.dirty);

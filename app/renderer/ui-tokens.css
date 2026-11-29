@@ -18,8 +18,8 @@
   --ui-radius: 4px;
   --ui-space: 4px;
   --ui-titlebar-height: 0px;
-  --ui-toolbar-rows-height: 64px;
-  --ui-toolbar-height: calc(var(--ui-toolbar-rows-height) + var(--ui-titlebar-height));
+  --ui-toolbar-height: calc(40px + var(--ui-titlebar-height));
+  --ui-status-height: 30px;
   --ui-problems-height: min(220px, 34vh);
 }
 .darwin .window {
@@ -69,14 +69,4 @@
   --ui-error: #ffadb3;
   --ui-warning: #ffe2a8;
   --ui-info: #b5e1c2;
-}
-@media (max-width: 1000px) {
-  .window {
-    --ui-toolbar-rows-height: 100px;
-  }
-}
-@media (max-width: 600px) {
-  .window {
-    --ui-toolbar-rows-height: 132px;
-  }
 }

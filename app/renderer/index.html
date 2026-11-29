@@ -39,31 +39,27 @@
           <button type="button" class="button nav-back" aria-label="Navigate back" title="Navigate back"><span class="icon icon-left-dir" aria-hidden="true"></span></button>
           <button type="button" class="button nav-forward" aria-label="Navigate forward" title="Navigate forward"><span class="icon icon-right-dir" aria-hidden="true"></span></button>
         </div>
-        <div class="story-toolbar__checks">
-          <button type="button" class="button problems-toggle" aria-controls="problems-panel" aria-expanded="false"><span class="i18n">Problems</span> <span class="problem-count">0</span></button>
-          <span class="story-toolbar__compile"><span class="busySpinner" aria-hidden="true" style="display:none"></span>
-          <span id="compile-status" role="status" class="i18n">Ready</span></span>
-        </div>
-        <div class="story-toolbar__actions">
-          <div class="story-toolbar__web">
-            <button type="button" class="button web-template i18n">Templates</button>
-            <button type="button" class="button browser-preview i18n">Open in browser</button>
-            <button type="button" class="button web-export i18n">Export for web</button>
-          </div>
-          <div class="story-toolbar__play">
-            <button type="button" class="button step-back i18n" title="Rewind a single choice">Step back</button>
-            <button type="button" class="button rewind i18n" title="Restart story">Restart</button>
-          </div>
-        </div>
-        <details id="web-status">
-          <summary>Template: Classic · Live preview off</summary>
-          <p class="web-location">Export: Choose a folder when exporting.</p>
-        </details>
+              <div class="preview-modes">
+                <div class="preview-actions" role="group" aria-label="Preview controls">
+                  <button type="button" class="button step-back i18n" title="Rewind a single choice">Step back</button>
+                  <button type="button" class="button rewind i18n" title="Restart story">Rewind</button>
+                  <details id="web-status" hidden>
+                    <summary class="i18n">Web options</summary>
+                    <div class="web-options">
+                      <button type="button" class="button web-template">Template: Classic</button>
+                      <button type="button" class="button browser-preview i18n">Open in browser</button>
+                      <button type="button" class="button web-export i18n">Export for web...</button>
+                    </div>
+                  </details>
+                </div>
+                <div class="preview-mode-switch" role="group" aria-label="Preview mode">
+                  <button type="button" data-preview-mode="debug" aria-pressed="true" class="i18n">Debug</button>
+                  <button type="button" data-preview-mode="web" aria-pressed="false" class="i18n">Web</button>
+                </div>
+              </div>
       </div>
 
       <div class="window-content">
-        <section id="author-status" aria-label="File status"></section>
-
         <div id="main">
            <div class="sidebar hidden">
 
@@ -104,11 +100,6 @@
             <div class="split"></div>
 
             <section id="preview-pane" aria-label="Game preview">
-              <div class="preview-modes" role="group" aria-label="Preview mode">
-                <span class="i18n">Preview</span>
-                <button type="button" data-preview-mode="debug" aria-pressed="true" class="i18n">Debug</button>
-                <button type="button" data-preview-mode="web" aria-pressed="false" class="i18n">Web</button>
-              </div>
               <div class="preview-content">
                 <div id="player">
               
@@ -128,7 +119,6 @@
 
                 </div>
                 <div id="web-preview" hidden>
-                  <p class="preview-status" role="status"></p>
                   <iframe title="Web game preview" sandbox="allow-scripts allow-same-origin" allow="autoplay"></iframe>
                 </div>
               </div>
@@ -150,6 +140,13 @@
           </div>
           <div id="problem-results"><p class="problems-empty i18n">No problems.</p></div>
         </section>
+        <div id="workspace-status" role="group" aria-label="Story status">
+          <button type="button" class="button problems-toggle" aria-controls="problems-panel" aria-expanded="false"><span class="i18n">Problems</span> <span class="problem-count">0</span></button>
+          <span class="busySpinner" aria-hidden="true" style="display:none"></span>
+          <span id="compile-status" role="status" class="i18n">Ready</span>
+          <p class="preview-status" role="status" hidden></p>
+          <section id="author-status" aria-label="File status"></section>
+        </div>
       </div><!-- photon window-content -->
       <div id="goto-anything-container" class="ignore-events">
         <div id="goto-anything" class="hidden">

@@ -39,6 +39,35 @@ test('toolbar navigation and play controls preserve the existing controller call
     assert.deepEqual(calls[0].slice(1), ['#file-nav-wrapper', '.nav-toggle.button']);
 });
 
+test('navigation, diagnostics and preview actions live beside the task they control', async () => {
+    const { document } = await fixture();
+    assert.equal(document.querySelector('#toolbar .problems-toggle'), null, 'Problems belongs in the bottom status bar');
+    assert(document.querySelector('#workspace-status .problems-toggle'));
+    assert(document.querySelector('#workspace-status #compile-status'));
+    for (const name of ['step-back', 'rewind']) assert(document.querySelector('#toolbar .preview-modes .' + name));
+    for (const name of ['web-template', 'browser-preview', 'web-export']) assert(document.querySelector('#web-status .' + name));
+    assert.equal(document.querySelector('#toolbar .story-toolbar__navigation').querySelectorAll('button').length, 4);
+    assert(document.querySelector('#workspace-status #author-status'), 'File/save status belongs at the bottom');
+    assert.equal(document.querySelector('#preview-pane .preview-modes'), null, 'Preview content has no second toolbar');
+    const actions = document.querySelector('.preview-actions'), modes = document.querySelector('.preview-mode-switch');
+    assert(actions.compareDocumentPosition(modes) & 4, 'Contextual actions precede the mode switch in keyboard order');
+});
+
+test('Web options are contextual, close after an action, and Escape returns focus', async () => {
+    const { window, document, view, calls } = await fixture();
+    const menu = document.querySelector('#web-status');
+    assert.equal(menu.hidden, true);
+    view.setPreviewMode('web'); assert.equal(menu.hidden, false);
+    menu.open = true;
+    document.querySelector('.web-template').click();
+    assert.equal(menu.open, false); assert.deepEqual(calls, [['templates']]);
+    menu.open = true; document.querySelector('.web-export').focus();
+    menu.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(menu.open, false); assert.equal(document.activeElement, menu.querySelector('summary'));
+    menu.open = true; view.setPreviewMode('debug');
+    assert.equal(menu.hidden, true); assert.equal(menu.open, false);
+});
+
 test('toolbar title and compile visibility preserve existing behavior', async () => {
     const { document, view, calls } = await fixture();
     view.setTitle('<chapter & title>');
@@ -149,14 +178,17 @@ test('web state is persistent plain text and play controls target the visible ru
     const { document, view } = await fixture();
     view.setWebState({ templateName: '<Custom & player>', previewMode: 'web', directory: '/exports/<game>' });
     const summary = document.querySelector('#web-status');
-    assert(summary.textContent.includes('<Custom & player>')); assert(summary.textContent.includes('/exports/<game>'));
+    assert(summary.textContent.includes('<Custom & player>'));
+    assert.equal(summary.querySelector('.web-location'), null, 'The export dialog owns folder selection');
     assert.equal(summary.querySelector('custom'), null);
     assert.equal(document.querySelector('.step-back').hidden, true);
-    assert.equal(document.querySelector('.rewind').textContent, 'Reload preview');
+    assert.equal(document.querySelector('.rewind').textContent, 'Rewind');
+    assert.equal(document.querySelector('.rewind').hidden, false);
     assert.equal(document.querySelector('.browser-preview').textContent, 'Open in browser');
     view.setPreviewMode('debug');
     assert.equal(document.querySelector('.step-back').hidden, false);
-    assert.equal(document.querySelector('.rewind').textContent, 'Restart');
+    assert.equal(document.querySelector('.rewind').textContent, 'Rewind');
+    assert.equal(document.querySelector('.rewind').hidden, false);
 });
 
 test('closing Problems is respected across compile resets and refreshes', async () => {

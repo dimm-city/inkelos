@@ -1,17 +1,16 @@
 #author-status {
-  position: absolute;
-  top: var(--ui-toolbar-height);
-  left: 0;
-  right: 0;
   display: flex;
+  flex: 1;
+  min-width: 0;
+  margin-left: auto;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px 12px;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--ui-border);
+  padding: 2px 0;
   color: var(--ui-muted);
-  background: var(--ui-surface);
   font: 12px/1.5 system-ui, sans-serif;
+  text-align: right;
 }
 #author-status .author-status-summary {
   overflow-wrap: anywhere;
@@ -29,6 +28,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  justify-content: flex-end;
 }
 #author-status button {
   min-height: 28px;
@@ -45,5 +45,5 @@
 }
 #author-status [hidden] { display: none; }
 #main {
-  top: calc(var(--ui-toolbar-height) + var(--ui-author-status-height, 0px));
+  top: var(--ui-toolbar-height);
 }

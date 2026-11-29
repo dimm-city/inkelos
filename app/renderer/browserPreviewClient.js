@@ -6,7 +6,7 @@
     let attempted = Number(script.dataset.revision);
     const templateRevision = Number(script.dataset.templateRevision);
     let wanted = attempted, handler, updating = false, host, notice, restart, hideTimer;
-    let status = { message: 'Live preview · Updates reload this template', state: 'ready' };
+    let status = { message: '', state: 'ready' };
     const source = new EventSource(new URL('events', base));
     function renderStatus(value) {
         if( !notice ) return;
@@ -14,9 +14,9 @@
         notice.textContent = value.message;
         host.dataset.state = value.state;
         restart.hidden = value.state !== 'restart';
-        host.hidden = false;
+        host.hidden = !value.message;
         // Healthy updates should not cover the game's own reading controls.
-        if( value.state === 'ready' ) hideTimer = setTimeout(() => { host.hidden = true; }, 3000);
+        if( value.message && value.state === 'ready' ) hideTimer = setTimeout(() => { host.hidden = true; }, 3000);
     }
     function show(message, state = 'ready') {
         status = { message, state };
@@ -24,7 +24,6 @@
     }
     window.inkyPreview = { accept(callback) {
         handler = callback;
-        if( status.state === 'ready' ) show('Live preview · Ready');
     } };
     document.addEventListener('DOMContentLoaded', () => {
         host = document.createElement('aside');

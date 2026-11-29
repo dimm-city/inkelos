@@ -53,7 +53,8 @@ Select **Web** above the right pane to preview the selected template in Inky.
 The first selection starts a local preview of the saved source without opening a
 browser or saving edits automatically. Save an untitled story first. **Debug** and
 **Web** keep independent playthroughs; switching modes does not transfer progress.
-Use **Open in browser**, also available in File, to open the preview externally.
+Use **Web options → Open in browser**, also available in File, to open the preview externally.
+Preview messages share the bottom status bar with compile and file status.
 
 Saving the main story or an include automatically rebuilds and updates that tab.
 Successful source changes from another editor are also detected, including
@@ -67,10 +68,11 @@ the server and removes its temporary files. Switching back to Debug keeps Web al
 so its playthrough is retained. Preview starts only when requested in each project
 session. It does not enable LAN/phone
 access or watch template HTML, CSS, JavaScript or artwork. Changing the selected
-template rebuilds and reloads the preview. **Reload preview** reloads Web without
-changing Debug; a template may restore its own browser save when reloaded.
+template rebuilds and reloads the preview. **Rewind** remains available in both
+modes: it restarts Debug or reloads Web without changing the other playthrough.
+A web template may restore its own browser save when reloaded.
 After editing template assets, save the project to rebuild the temporary export,
-then use **Reload preview** or refresh the external browser to load those assets.
+then use **Rewind** or refresh the external browser to load those assets.
 
 Classic preserves compatible play progress and regenerates the current turn,
 including updated prose and choice labels. Earlier displayed turns remain as

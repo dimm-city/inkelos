@@ -77,10 +77,10 @@ describe('embedded Debug and Web author workflow', function() {
                 toolbar: document.querySelector('#toolbar').getBoundingClientRect().bottom,
                 statusTop: document.querySelector('#author-status').getBoundingClientRect().top,
                 statusBottom: document.querySelector('#author-status').getBoundingClientRect().bottom,
-                main: document.querySelector('#main').getBoundingClientRect().top
+                main: document.querySelector('#main').getBoundingClientRect().bottom
             }));
             assert(geometry.statusTop >= geometry.toolbar - 1, 'File status overlaps the toolbar');
-            assert(geometry.main >= geometry.statusBottom - 1, 'File status overlays the editor/preview');
+            assert(geometry.statusTop >= geometry.main - 1, 'File status overlays the editor/preview');
             await frame.getByText('Coins: 8.', { exact: true }).waitFor();
             const save = () => page.evaluate(() => new Promise(resolve => require('./inkProject.js').InkProject.currentProject.save(resolve)));
             assert.equal(await save(), true);
@@ -92,13 +92,14 @@ describe('embedded Debug and Web author workflow', function() {
             await frame.getByText('Balance: 8.', { exact: true }).waitFor();
             await page.evaluate(text => require('./editorView.js').EditorView.setValue(text), story.replace('Coins:', 'Balance:'));
             assert.equal(await save(), true);
-            await page.locator('.preview-status').filter({ hasText: 'Updates on save' }).waitFor();
+            await page.locator('.preview-status').waitFor({ state: 'hidden' });
             await (await app.browserWindow(page)).evaluate(window => window.setSize(900, 730));
             await frame.getByText('Balance: 8.', { exact: true }).waitFor();
+            await page.locator('#web-status summary').click();
             await page.locator('.browser-preview').click();
             await page.waitForFunction(() => require('./inkProject.js').InkProject.currentProject.browserPreview.published > 0);
             assert.equal((await app.evaluate(() => global.previewTestUrls)).length, 1);
-            await page.getByRole('button', { name: 'Reload preview', exact: true }).click();
+            await page.getByRole('button', { name: 'Rewind', exact: true }).click();
             await frame.getByText('Enter', { exact: true }).waitFor();
             // The hidden Debug runtime remains on its own playthrough after Web reload.
             await page.getByRole('button', { name: 'Debug', exact: true }).click();
@@ -115,6 +116,7 @@ describe('embedded Debug and Web author workflow', function() {
             const templateIndex = path.join(template, 'index.html');
             await fs.writeFile(templateIndex, (await fs.readFile(templateIndex, 'utf8')).replace('</body>', '<p id="custom-template">Custom template</p></body>'));
             await app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }); }, template);
+            await page.locator('#web-status summary').click();
             await page.locator('.web-template').click();
             await page.getByRole('button', { name: 'Use external folder...', exact: true }).click();
             await page.getByRole('button', { name: 'Use template', exact: true }).click();
@@ -131,8 +133,11 @@ describe('embedded Debug and Web author workflow', function() {
                 await page.waitForFunction(theme => theme === 'main' ? !document.querySelector('.window').matches('.dark,.contrast,.focus') :
                     document.querySelector('.window').classList.contains(theme), theme);
                 assert.equal(await frame.locator('body').evaluate(() => window.previewNonce), 123, 'Theme/viewport changes must not reload Web runtime');
-                const modes = await page.locator('.preview-modes').boundingBox(), pane = await page.locator('#preview-pane').boundingBox();
-                assert(modes.x >= pane.x && modes.x + modes.width <= pane.x + pane.width + 1);
+                await page.waitForFunction(() => Math.abs(document.querySelector('.preview-modes').getBoundingClientRect().left - document.querySelector('#preview-pane').getBoundingClientRect().left) < 1);
+                const modes = await page.locator('.preview-modes').boundingBox(), toolbar = await page.locator('#toolbar').boundingBox();
+                const pane = await page.locator('#preview-pane').boundingBox();
+                assert(Math.abs(modes.width - pane.width) < 1, 'Preview controls share the actual pane width');
+                assert(modes.y >= toolbar.y && modes.y + modes.height <= toolbar.y + toolbar.height + 1);
                 if (process.env.INKY_TEST_ARTIFACTS) await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, `embedded-web-${width}-${theme}.png`) });
             }
         } catch (error) {

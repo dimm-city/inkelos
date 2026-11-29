@@ -2,7 +2,8 @@ const i18n = require('./i18n.js');
 const { createProblemsPanel } = require('./problemsPanel.js');
 
 let events = {}, checking = false, issueCount = 0;
-const toolbar = document.querySelector('#toolbar');
+const toolbar = document.querySelector('.window');
+const webOptions = toolbar.querySelector('#web-status');
 for (const button of toolbar.querySelectorAll('[aria-label]')) button.setAttribute('aria-label', i18n._(button.getAttribute('aria-label')));
 const problems = createProblemsPanel(document.querySelector('#problems-panel'),
     toolbar.querySelector('.problems-toggle'), issue => events.selectIssue(issue), text => i18n._(text));
@@ -14,7 +15,19 @@ const actions = {
     'web-template': () => events.chooseWebTemplate(),
     'browser-preview': () => events.openBrowserPreview(), 'web-export': () => events.exportForWeb()
 };
-for (const [name, action] of Object.entries(actions)) toolbar.querySelector('.' + name).addEventListener('click', action);
+function closeWebOptions() {
+    if (webOptions.contains(document.activeElement)) webOptions.querySelector('summary').focus();
+    webOptions.open = false;
+}
+for (const [name, action] of Object.entries(actions)) toolbar.querySelector('.' + name).addEventListener('click', () => {
+    closeWebOptions();
+    action();
+});
+webOptions.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && webOptions.open) {
+        event.preventDefault(); event.stopPropagation(); closeWebOptions();
+    }
+});
 
 function renderCompileStatus() {
     toolbar.querySelector('#compile-status').textContent = checking ? i18n._('Checking story...') :
@@ -42,15 +55,16 @@ exports.ToolbarView = {
     },
     setPreviewMode(mode) {
         const isWeb = mode === 'web';
+        webOptions.hidden = !isWeb;
+        if (!isWeb) webOptions.open = false;
         toolbar.querySelector('.step-back').hidden = isWeb;
         const restart = toolbar.querySelector('.rewind');
-        restart.textContent = i18n._(isWeb ? 'Reload preview' : 'Restart');
+        restart.textContent = i18n._('Rewind');
         restart.title = i18n._(isWeb ? 'Reload the Web game; saved games are retained' : 'Restart story');
     },
-    setWebState({ templateName = 'Classic', previewMode = 'debug', directory = null } = {}) {
-        toolbar.querySelector('#web-status summary').textContent =
-            i18n._('Template') + ': ' + templateName;
-        toolbar.querySelector('.web-location').textContent = i18n._('Export') + ': ' + (directory || i18n._('Choose a folder when exporting.'));
+    setWebState({ templateName = 'Classic', previewMode = 'debug' } = {}) {
+        toolbar.querySelector('.web-template').textContent =
+            i18n._('Template') + ': ' + templateName + '…';
         exports.ToolbarView.setPreviewMode(previewMode);
     }
 };

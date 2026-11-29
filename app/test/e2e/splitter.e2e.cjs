@@ -43,6 +43,11 @@ describe('accessible pane sizing in the real app', function() {
             await page.locator('.sidebar').waitFor({ state: 'visible' });
             await page.waitForFunction(() => !window.jQuery('.sidebar,.twopane,#main > .split').is(':animated'));
         };
+        const aligned = () => page.waitForFunction(() => {
+            const pane = document.querySelector('#preview-pane').getBoundingClientRect();
+            const tools = document.querySelector('.preview-modes').getBoundingClientRect();
+            return Math.abs(tools.left - pane.left) < 1 && Math.abs(tools.width - pane.width) < 1;
+        }, null, { timeout: 2000 });
         const ratios = () => page.evaluate(() => {
             const main = document.querySelector('#main').getBoundingClientRect();
             const panes = document.querySelector('.twopane').getBoundingClientRect();
@@ -52,6 +57,7 @@ describe('accessible pane sizing in the real app', function() {
         try {
             await fs.mkdir(path.join(root, 'project'));
             await fs.writeFile(path.join(root, 'project', 'story.ink'), story); await launch();
+            await aligned();
             await page.getByRole('button', { name: 'Web', exact: true }).click();
             const frame = page.frameLocator('#web-preview iframe');
             await frame.getByText('Enter', { exact: true }).click();
@@ -60,6 +66,7 @@ describe('accessible pane sizing in the real app', function() {
             const separator = page.getByRole('separator', { name: 'Resize editor and preview', exact: true });
             await separator.focus(); await separator.press('ArrowRight');
             assert.equal(await separator.getAttribute('aria-valuenow'), '51');
+            await aligned();
             const side = page.getByRole('separator', { name: 'Resize files and outline', exact: true });
             const handle = await side.boundingBox(), main = await page.locator('#main').boundingBox();
             await page.mouse.move(handle.x + handle.width / 2, handle.y + 100);
@@ -74,9 +81,11 @@ describe('accessible pane sizing in the real app', function() {
             assert(realPreferences.startsWith(realRoot + path.sep),
                 `The test must use only its temporary profile: ${realPreferences} outside ${realRoot}`);
             const saved = JSON.parse(await fs.readFile(prefs, 'utf8')).paneLayout;
+            await aligned();
             assert.equal(await frame.locator('body').evaluate(() => window.splitterNonce), 123);
             await page.locator('.nav-toggle').click(); await page.locator('.sidebar').waitFor({ state: 'hidden' });
             await side.waitFor({ state: 'hidden' });
+            await aligned();
             await frame.getByText('Coins: 7.', { exact: true }).waitFor();
             await page.locator('.nav-toggle').click(); await side.waitFor({ state: 'visible' });
             await page.waitForFunction(() => {
@@ -86,6 +95,7 @@ describe('accessible pane sizing in the real app', function() {
             await (await app.browserWindow(page)).evaluate(window => window.setSize(900, 730));
             await frame.getByText('Coins: 7.', { exact: true }).waitFor();
             assert.equal(await frame.locator('body').evaluate(() => window.splitterNonce), 123);
+            await aligned();
             assert.deepEqual(JSON.parse(await fs.readFile(prefs, 'utf8')).paneLayout, saved);
             if (process.env.INKY_TEST_ARTIFACTS) {
                 await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, { recursive: true });
@@ -104,6 +114,7 @@ describe('accessible pane sizing in the real app', function() {
                 error.message += '\nPane layout: ' + JSON.stringify({ saved, actual: await ratios() });
                 throw error;
             }
+            await aligned();
             const restored = await ratios(), diagnostic = JSON.stringify({ saved, actual: restored });
             assert(Math.abs(restored.sidebar - saved.sidebar) < 0.01, diagnostic);
             assert(Math.abs(restored.editor - saved.editor) < 0.01, diagnostic);

@@ -29,7 +29,8 @@ Use the existing plain JavaScript modules; a framework migration is not required
   lifecycle. Persistent template/export choices remain in the existing story
   settings file; do not introduce a second settings store.
 - `PreviewPane` owns Debug/Web visibility and its sandboxed loopback iframe. Both
-  runtimes remain mounted and independent. `ProjectWindow` owns the shared preview
+  runtimes remain mounted and independent. Its measured width is shared with the
+  top toolbar; preview messages use the bottom status bar. `ProjectWindow` owns the shared preview
   server; views consume its status and URL, rather than opening browsers themselves.
 - `sourcePersistence.js` owns per-file source replacement and conflict checks.
   `InkProject` serializes saves and reconciles disk changes. `sourceRecovery.js`
