@@ -1,5 +1,8 @@
 # CodeMirror 6 spike
 
+This records the original spike. See [Maintaining the fork](ARCHITECTURE.md) for
+the subsequent hardening, ownership rules and remaining modernization work.
+
 This branch replaces the source editor and expression-watch editors with CodeMirror 6. It uses CommonJS packages in the existing Electron renderer; there is no new bundler or application framework.
 
 The existing Ink grammar supplies both the stream highlighter and symbol extraction. Files own their CodeMirror states so undo, selections and folds remain separate. The shared view attaches to the selected file. Existing compiler, project settings, templates and browser preview interfaces are retained.

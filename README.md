@@ -106,6 +106,9 @@ Inky includes a copy of **inklecate**, the command line **ink** compiler.
 
 ## Help develop Inky!
 
+See [Maintaining the fork](ARCHITECTURE.md) for component ownership, CSS conventions
+and regression-testing guidance.
+
 Take a look at the [issues page](https://github.com/inkle/inky/issues) for an issue with a "help wanted" label. We try to provide some basic instructions on how to get started with the development of the feature whenever we add the label.
 
 To develop or build the project, install Node.js 24 and Git LFS. The Ink compiler binaries
