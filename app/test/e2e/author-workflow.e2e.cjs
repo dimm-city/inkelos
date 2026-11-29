@@ -334,6 +334,7 @@ describe('packaged and development author workflows', function() {
         await closed;
         await (await app.browserWindow(page)).evaluate(window => window.focus());
         await page.waitForFunction(() => document.hasFocus());
+        const debugSession = await page.evaluate(() => window.jQuery('#player .innerText.active').data('sessionId'));
         for (const theme of ['dark', 'contrast', 'focus', 'main']) {
             testStage = 'checking theme: ' + theme;
             await (await app.browserWindow(page)).evaluate((window, theme) => window.webContents.send('change-theme', theme), theme);
@@ -345,6 +346,7 @@ describe('packaged and development author workflows', function() {
         testStage = 'playing after About and theme changes';
         await page.locator('#player .innerText.active p.choice a').filter({ hasText: 'Enter' }).click();
         await paintedText(page, 'Coins: 7.');
+        assert.equal(await page.evaluate(() => window.jQuery('#player .innerText.active').data('sessionId')), debugSession, 'Theme changes must not restart the compiler or playthrough');
         testStage = 'stepping back and restarting';
         await page.locator('.button.step-back').click();
         await page.locator('#player .innerText.active p.choice a').filter({ hasText: 'Enter' }).waitFor();

@@ -196,11 +196,6 @@ function evaluateExpression(expressionText, callback) {
 // Live re-compile loop
 // --------------------------------------------------------
 
-// Do first compile
-// Really just for debug when loading ink immediately
-// other actions will cause editor changes
-setTimeout(reloadInklecateSession, 1000);
-
 // compile loop - detect changes every 0.25 and make sure
 // user has paused before actually compiling
 setInterval(() => {

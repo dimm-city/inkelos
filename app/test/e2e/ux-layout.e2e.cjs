@@ -116,11 +116,13 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                 const conflictLayout = await page.evaluate(() => ({
                     mainTop: document.querySelector('#main').getBoundingClientRect().top,
                     mainBottom: document.querySelector('#main').getBoundingClientRect().bottom,
-                    statusTop: document.querySelector('#author-status').getBoundingClientRect().top,
+                    footerTop: document.querySelector('#workspace-status').getBoundingClientRect().top,
+                    footerOverflow: getComputedStyle(document.querySelector('#workspace-status')).overflow,
                     panelTop: document.querySelector('#problems-panel').getBoundingClientRect().top,
                     overflow: document.documentElement.scrollWidth > innerWidth
                 }));
-                assert(conflictLayout.mainBottom <= conflictLayout.statusTop + 1, 'conflict/recovery prompt overlays editor/preview');
+                assert(conflictLayout.mainBottom <= conflictLayout.footerTop + 1, 'conflict/recovery footer overlays editor/preview');
+                assert(['auto', 'hidden'].includes(conflictLayout.footerOverflow), 'Long footer content must be clipped to its own scroll area');
                 assert(conflictLayout.mainBottom <= conflictLayout.panelTop + 1, 'Problems overlaps conflict workspace');
                 assert(conflictLayout.mainBottom - conflictLayout.mainTop > 100, 'conflict/recovery feedback leaves too little editing space');
                 assert(!conflictLayout.overflow, 'conflict/recovery prompt widens window');

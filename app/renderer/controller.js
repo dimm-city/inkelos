@@ -401,7 +401,6 @@ function updateTheme(event, newTheme) {
     for (const theme of themes) {
         $(".window").removeClass(theme);
     }
-	LiveCompiler.setEdited();
 }
 
 updateTheme(null, window.localStorage.getItem("theme"));
