@@ -233,9 +233,7 @@ test('include, fallback and transition rules reject contradictory contracts', ()
     ]) assert.throws(() => new InkTokenizer(definitions), /Ink rule|Ink transition|Ink fallback/);
 });
 
-// Compiler support is verified, but changing inherited identifier patterns needs
-// a separate grammar patch and native/inkjs comparison, beyond this hardening.
-test.skip('Unicode identifiers should be recognized as complete symbols (inherited grammar gap)', () => {
+test('compiler-supported Unicode identifiers are recognized as complete symbols', () => {
     const { Compiler } = require('inkjs/compiler/Compiler');
     for (const name of ['café', '门', 'Ωmega']) {
         const source = `VAR ${name} = 1\nValue: {${name}}.\n-> END\n`;

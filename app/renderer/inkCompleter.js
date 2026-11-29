@@ -1,10 +1,13 @@
 const { tokenAt, keywords } = require("./inkLanguage.js");
+const { identifierCharacters } = require('./inkIdentifiers.js');
+const word = new RegExp(`[${identifierCharacters}.]+`);
+const validWord = new RegExp(`^[${identifierCharacters}.]+$`);
 
 exports.inkCompleter = {
     inkFiles: [],
     complete(context) {
-        const word = context.matchBefore(/[\w.]+/);
-        if (!word && !context.explicit) return null;
+        const match = context.matchBefore(word);
+        if (!match && !context.explicit) return null;
         const type = (tokenAt(context.state, context.pos) || {}).type || "";
         const targets = /divert|flow|\.label/.test(type);
         const logic = type.includes("logic");
@@ -18,6 +21,6 @@ exports.inkCompleter = {
             if (!targets) for (const name of file.symbols.getCachedVocabWords()) add(name, "Vocabulary", "text");
         }
         for (const keyword of keywords) add(keyword, "Ink Keyword", "keyword");
-        return { from: word ? word.from : context.pos, options: [...options.values()], validFor: /[\w.]+/ };
+        return { from: match ? match.from : context.pos, options: [...options.values()], validFor: validWord };
     }
 };

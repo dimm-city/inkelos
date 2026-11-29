@@ -1,6 +1,7 @@
 const { StreamLanguage, HighlightStyle, syntaxHighlighting, foldService, ensureSyntaxTree } = require("@codemirror/language");
 const { Tag } = require("@lezer/highlight");
 const { InkTokenizer } = require("./inkTokenizer.js");
+const { identifier, identifierCharacters } = require('./inkIdentifiers.js');
 
 // Preserve Inky's Ink token names: highlighting, symbols and code links share them.
 function inkRules(instructionPrefix) {
@@ -10,7 +11,7 @@ function inkRules(instructionPrefix) {
         }, {
             include: "#comments"
         }, {
-            regex: /^(\s*)(={2,})(\s*)((?:function)?)(\s*)(\w+)(\s*)(\([\w,\s->]*\))?(\s*)((?:={1,})?)/,
+            regex: new RegExp(String.raw`^(\s*)(={2,})(\s*)((?:function)?)(\s*)(${identifier})(\s*)(\([${identifierCharacters},\s\->]*\))?(\s*)((?:={1,})?)`),
             token: [
                 "",
                 "flow.knot.declaration.punctuation",  // ===
@@ -24,7 +25,7 @@ function inkRules(instructionPrefix) {
                 "flow.knot.declaration.punctuation"   // ====
             ]
         }, {
-            regex: /^(\s*)(=)(\s*)(\w+)(\s*)(\([\w,\s->]*\))?/,
+            regex: new RegExp(String.raw`^(\s*)(=)(\s*)(${identifier})(\s*)(\([${identifierCharacters},\s\->]*\))?`),
             token: [
                 "flow.stitch.declaration",             // whitespace
                 "flow.stitch.declaration.punctuation", // =
@@ -37,7 +38,7 @@ function inkRules(instructionPrefix) {
             include: "#statements"
         }],
         "#TODO": [{
-            regex: /^(\s*)(TODO\b)(.*)/,
+            regex: new RegExp(String.raw`^(\s*)(TODO(?![${identifierCharacters}]))(.*)`),
             token: [
                 "todo",         // whitespace
                 "todo.TODO",    // TODO
@@ -45,7 +46,7 @@ function inkRules(instructionPrefix) {
             ]
         }],
         "#choice": [{
-            regex: /^(\s*)((?:[\*\+]\s?)+)(\s*)(?:(\(\s*)(\w+)(\s*\)))?/,
+            regex: new RegExp(String.raw`^(\s*)((?:[\*\+]\s?)+)(\s*)(?:(\(\s*)(${identifier})(\s*\)))?`),
             token: [
                 "choice",                           // whitespace
                 "choice.bullets",                   // * or +
@@ -122,7 +123,7 @@ function inkRules(instructionPrefix) {
         // order to find the divert targets for hyperlinking.
         "#divert": [{
             // -> DONE|END
-            regex: /(->|<-)(\s*)(DONE|END)(\s*)/,
+            regex: new RegExp(String.raw`(->|<-)(\s*)(DONE|END)(?![${identifierCharacters}])(\s*)`),
             token: [
                 "divert.operator",      // ->
                 "divert",               // whitespace
@@ -131,7 +132,7 @@ function inkRules(instructionPrefix) {
             ]
         }, {
             // Tunnel onwards
-            regex: /(->->)(\s*)(\w[\w\.\s]*)/,
+            regex: new RegExp(String.raw`(->->)(\s*)(${identifier}[${identifierCharacters}.\s]*)`),
             token: [
                 "divert.to-tunnel",      // ->->
                 "divert",                // whitespace
@@ -139,7 +140,7 @@ function inkRules(instructionPrefix) {
             ]
         }, {
             // Divert with parameters: -> knot (param, -> param2)
-            regex: /(->|<-)(\s*)(\w[\w\.\s]*?)(\s*)(\()/,
+            regex: new RegExp(String.raw`(->|<-)(\s*)(${identifier}[${identifierCharacters}.\s]*?)(\s*)(\()`),
             token: [
                 "divert.operator",  // ->
                 "divert",           // whitespace
@@ -149,7 +150,7 @@ function inkRules(instructionPrefix) {
             ],
             push: [{
                 // Divert target, as parameter to the current divert
-                regex: /(->)(\s*)(\w[\w\.\s]*?)(\s*)(?![\w\.])/,
+                regex: new RegExp(String.raw`(->)(\s*)(${identifier}[${identifierCharacters}.\s]*?)(\s*)(?![${identifierCharacters}.])`),
                 token: [
                     "divert.parameter.operator",  // ->
                     "divert.parameter",           // whitespace
@@ -169,7 +170,7 @@ function inkRules(instructionPrefix) {
             }]
         }, {
             // Vanilla divert
-            regex: /(->|<-)(\s*)(\w[\w\.\s]*?)(\s*)(?![\w\.])/,
+            regex: new RegExp(String.raw`(->|<-)(\s*)(${identifier}[${identifierCharacters}.\s]*?)(\s*)(?![${identifierCharacters}.])`),
             token: [
                 "divert.operator",  // -> | <-
                 "divert",           // whitespace
@@ -186,7 +187,7 @@ function inkRules(instructionPrefix) {
         // the closing bracket doesn't accidentally cause the rule to end early. 
         // Having it as a separate rule also allows it to be recursive.
         "#functionCallInDivertParameter": [{
-            regex: /\w+\s*\(/,
+            regex: new RegExp(String.raw`${identifier}\s*\(`),
             token: "divert.parameter",
             push: [{
                 "include": "#functionCallInDivertParameter"
@@ -218,7 +219,7 @@ function inkRules(instructionPrefix) {
             }, {
                 include: "#logicLineInsert"
             }, {
-                regex: /(\(\s*)(\w+)(\s*\)\s*)/,
+                regex: new RegExp(String.raw`(\(\s*)(${identifier})(\s*\)\s*)`),
                 token: [
                     "gather.label",      // (
                     "gather.label.name", // label_name
@@ -234,14 +235,14 @@ function inkRules(instructionPrefix) {
         }],
 
         "#globalVAR": [{
-            regex: /^(\s*)(VAR|CONST)\b/, // (\s*)(\w+)(\s*)
+            regex: new RegExp(String.raw`^(\s*)(VAR|CONST)(?![${identifierCharacters}])`),
             token: [
                 "var-decl", // whitespace
                 "var-decl.keyword"
             ],
             
             push: [{
-                regex: /(\s*)(\w+)(\s*)/,
+                regex: new RegExp(String.raw`(\s*)(${identifier})(\s*)`),
                 token: [
                     "var-decl",      // whitespace
                     "var-decl.name", // var_name
@@ -262,14 +263,14 @@ function inkRules(instructionPrefix) {
         }],
 
         "#listDef": [{
-            regex: /^(\s*)(LIST)\b/,
+            regex: new RegExp(String.raw`^(\s*)(LIST)(?![${identifierCharacters}])`),
             token: [
                 "list-decl", // whitespace
                 "list-decl.keyword"
             ],
             
             push: [{
-                regex: /(\s*)(\w+)(\s*)/,
+                regex: new RegExp(String.raw`(\s*)(${identifier})(\s*)`),
                 token: [
                     "list-decl",      // whitespace
                     "list-decl.name", // var_name
@@ -315,7 +316,7 @@ function inkRules(instructionPrefix) {
         }],
 
         "#EXTERNAL": [{
-            regex: /(\s*)(EXTERNAL\b)/,
+            regex: new RegExp(String.raw`(\s*)(EXTERNAL(?![${identifierCharacters}]))`),
             token: [
                 "external",
                 "external.keyword"
@@ -323,7 +324,7 @@ function inkRules(instructionPrefix) {
 
             // The rest of the external line until a newline
             push: [{
-                regex: /(\s*)(\w+)(\([\w,\s->]*\))?/,
+                regex: new RegExp(String.raw`(\s*)(${identifier})(\([${identifierCharacters},\s\->]*\))?`),
                 token: [
                     "external", // whitespace
                     "external.declaration.name", //function name
@@ -586,7 +587,7 @@ function tokenAt(state, pos) {
 }
 
 function inkFold(state, from) {
-    const line = state.doc.lineAt(from), heading = /^\s*(=+)\s*(?:function\s+)?\w+/;
+    const line = state.doc.lineAt(from), heading = new RegExp(String.raw`^\s*(=+)\s*(?:function\s+)?${identifier}`);
     const match = heading.exec(line.text);
     if (!match) return null;
     const declaration = tokenAt(state, line.from + line.text.indexOf("=") + 1);

@@ -1,4 +1,6 @@
 const _ = require("lodash");
+const { identifier } = require('./inkIdentifiers.js');
+const listName = new RegExp(identifier, 'g');
 
 function InkFileSymbols(inkFile, events) {
     this.inkFile = inkFile;
@@ -141,7 +143,7 @@ InkFileSymbols.prototype.parse = function() {
         // LIST
         else if( tok.type == "list-decl.item" && tok.value.trim().length > 0 ) {
             // Extract the name from the line
-            var potentialNames = tok.value.match(/\b\w+\b/g);
+            var potentialNames = tok.value.match(listName) || [];
             potentialNames.forEach(potentialName => {
                 // Exclude "names" that are only numbers
                 if( !(/^\d*$/.test(potentialName)) ) {
