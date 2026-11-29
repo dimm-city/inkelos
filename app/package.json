@@ -13,7 +13,8 @@
     "start": "electron main-process/main.js",
     "test": "mocha \"test/**/*.test.cjs\"",
     "generate-locale": "node ../build/generateLocale.js",
-    "build-package": "node build-package.js"
+    "build-package": "node build-package.js",
+    "test:e2e": "mocha --timeout 30000 \"test/e2e/*.e2e.cjs\""
   },
   "keywords": [
     "ink",
@@ -49,7 +50,8 @@
     "electron": "^30.0.4",
     "jsdom": "^24.0.0",
     "markdown-html": "^0.0.8",
-    "mocha": "^10.4.0"
+    "mocha": "^10.4.0",
+    "playwright-core": "^1.65.1"
   },
   "optionalDependencies": {
     "appdmg": "^0.6.6"

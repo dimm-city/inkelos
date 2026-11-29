@@ -1,0 +1,280 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { _electron, chromium } = require('playwright-core');
+
+const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
+const mainSource = '# title: Inky regression story\nINCLUDE chapter.ink\nVAR coins = 0\nA lantern glows.\n* [Enter]\n  ~ coins = 7\n  -> shop\n';
+const chapterSource = '=== shop ===\nCoins: {coins}.\n+ [Count]\n  ~ coins += 1\n  -> shop\n* [Leave]\n  -> END\n';
+const longChapter = chapterSource + '\n' + Array.from({ length: 200 }, (_, i) => '// line ' + i).join('\n');
+const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+let app, browser, page, web, context, root, projectDir;
+const pageErrors = [];
+
+async function menu(label) {
+    const windowId = await (await app.browserWindow(page)).evaluate(window => window.id);
+    return app.evaluate(({ Menu, BrowserWindow, app }, { label, windowId }) => {
+        if (label === 'About') label = 'About ' + app.getName();
+        function find(items) {
+            for (const item of items) {
+                if (item.label.replaceAll('&', '') === label) return item;
+                if (item.submenu) { const found = find(item.submenu.items); if (found) return found; }
+            }
+        }
+        const item = find(Menu.getApplicationMenu().items);
+        if (!item) throw new Error('Missing menu item: ' + label);
+        item.click(item, BrowserWindow.fromId(windowId));
+    }, { label, windowId });
+}
+
+async function paintedText(target, text) {
+    await target.waitForFunction(text => [...document.querySelectorAll('#player .innerText.active p, #story p')].some(element => {
+        if (element.textContent.trim() !== text) return false;
+        for (let node = element; node; node = node.parentElement) {
+            const style = getComputedStyle(node);
+            if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) < 0.99) return false;
+        }
+        return true;
+    }), text);
+}
+const value = () => page.evaluate(() => require('./editorView.js').EditorView.getValue());
+const show = file => page.evaluate(file => require('./inkProject.js').InkProject.currentProject.showInkFile(file), file);
+const go = (row, column = 0) => page.evaluate(([row, column]) => require('./editorView.js').EditorView.gotoLine(row, column), [row, column]);
+const setValue = text => page.evaluate(text => require('./editorView.js').EditorView.setValue(text), text);
+const save = () => page.evaluate(() => new Promise(resolve => require('./inkProject.js').InkProject.currentProject.save(resolve)));
+
+async function cleanClose(window) {
+    if (!window || window.isClosed()) return;
+    await window.evaluate(() => {
+        const project = require('./inkProject.js').InkProject.currentProject;
+        if (project) project.hasUnsavedChanges = false;
+    });
+    const closed = window.waitForEvent('close');
+    await (await app.browserWindow(window)).evaluate(window => window.close());
+    await closed;
+}
+
+describe('packaged and development author workflows', function() {
+    this.timeout(30000);
+    before(async function() {
+        root = await fs.mkdtemp(path.join(os.tmpdir(), 'inky-e2e-'));
+        const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+        const executablePath = process.env.INKY_EXECUTABLE || process.env.ELECTRON_EXECUTABLE || require('electron');
+        app = await _electron.launch({
+            executablePath,
+            args: [
+                ...(process.env.INKY_EXECUTABLE ? [] : [path.join(sourceRoot, 'app/main-process/main.js')]),
+                ...(process.platform === 'linux' ? ['--ozone-platform=x11'] : []),
+                '--disable-gpu', '--user-data-dir=' + path.join(root, 'profile')
+            ],
+            env, cwd: sourceRoot
+        });
+        app.on('window', window => window.on('pageerror', error => pageErrors.push(error.message)));
+        const initial = await app.firstWindow();
+        await initial.waitForFunction(() => document.querySelector('.cm-content'));
+        browser = await chromium.launch({
+            ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+            headless: true, chromiumSandbox: true
+        });
+        await app.evaluate(({ dialog, shell }) => {
+            global.inkyTestPicker = { canceled: true };
+            global.inkyTestUrls = [];
+            dialog.showOpenDialog = async () => global.inkyTestPicker;
+            dialog.showMessageBox = async () => ({ response: 0 });
+            shell.openExternal = async url => {
+                global.inkyTestUrls.push(url);
+                if (url.startsWith('http://127.0.0.1')) global.inkyTestResolvePreview?.(url);
+            };
+        });
+    });
+
+    beforeEach(async function() {
+        pageErrors.length = 0;
+        await app.evaluate(() => {
+            global.inkyTestPreviewUrl = new Promise(resolve => { global.inkyTestResolvePreview = resolve; });
+        });
+        projectDir = await fs.mkdtemp(path.join(root, 'story-'));
+        await fs.writeFile(path.join(projectDir, 'story.ink'), mainSource);
+        await fs.writeFile(path.join(projectDir, 'chapter.ink'), longChapter);
+        const opened = app.waitForEvent('window');
+        await app.evaluate(({ dialog, Menu }, filename) => {
+            dialog.showOpenDialogSync = () => [filename];
+            Menu.getApplicationMenu().items.find(item => item.label.replace('&', '') === 'File')
+                .submenu.items.find(item => item.label === 'Open...').click();
+        }, path.join(projectDir, 'story.ink'));
+        page = await opened;
+        await page.waitForFunction(() => {
+            const project = require('./inkProject.js').InkProject.currentProject;
+            return project?.ready && project.files.length === 2;
+        });
+        await (await app.browserWindow(page)).evaluate(window => window.focus());
+        await paintedText(page, 'A lantern glows.');
+        context = await browser.newContext(); web = await context.newPage();
+    });
+
+    afterEach(async function() {
+        if (this.currentTest.state === 'failed' && process.env.INKY_TEST_ARTIFACTS && page && !page.isClosed()) {
+            await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, { recursive: true });
+            await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS,
+                this.currentTest.title.replace(/[^a-z0-9]+/gi, '-') + '.png'), fullPage: true });
+        }
+        if (context) await context.close();
+        await cleanClose(page); page = null;
+        assert.deepEqual(pageErrors, [], 'Renderer exceptions');
+    });
+
+    after(async function() {
+        if (browser) await browser.close();
+        if (app) {
+            for (const window of app.windows()) await window.evaluate(() => {
+                const project = require('./inkProject.js').InkProject.currentProject;
+                if (project) project.hasUnsavedChanges = false;
+            }).catch(() => {});
+            await app.close();
+        }
+        if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    });
+
+    it('compiles unsaved edits and includes without changing the source on disk', async function() {
+        await go(4, 'A lantern glows.'.length);
+        await page.keyboard.type(' Violet.');
+        await paintedText(page, 'A lantern glows. Violet.');
+        assert.equal(await fs.readFile(path.join(projectDir, 'story.ink'), 'utf8'), mainSource);
+        await page.locator('#player .innerText.active p.choice a').filter({ hasText: 'Enter' }).click();
+        await paintedText(page, 'Coins: 7.');
+    });
+
+    it('preserves independent file selections, undo/redo and folds', async function() {
+        await go(4, 16); await page.keyboard.type(' Revised.');
+        const cursor = await page.evaluate(() => require('./editorView.js').EditorView.getCurrentCursorPos());
+        await show('chapter.ink'); await go(2, 15); await page.keyboard.type(' Changed.');
+        await page.keyboard.press(modifier + '+z'); assert.equal(await value(), longChapter);
+        await show('story.ink');
+        assert.deepEqual(await page.evaluate(() => require('./editorView.js').EditorView.getCurrentCursorPos()), cursor);
+        await page.keyboard.press(modifier + '+z'); assert.equal(await value(), mainSource);
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y');
+        assert((await value()).includes('Revised.'));
+        await page.keyboard.press(modifier + '+z');
+        await page.locator('#editor .ink_include.ink_filepath').click({ modifiers: ['Alt'] });
+        assert.equal(await value(), longChapter);
+        await go(1); await page.locator('#editor .cm-foldGutter .cm-gutterElement').filter({ hasText: '⌄' }).first().click();
+        assert.equal(await page.locator('#editor .cm-foldPlaceholder').count(), 1);
+        await show('story.ink'); await show('chapter.ink');
+        assert.equal(await page.locator('#editor .cm-foldPlaceholder').count(), 1);
+    });
+
+    it('keeps comments, multicursor, search/replace and Go to Anything keyboard workflows', async function() {
+        await show('chapter.ink'); await go(2);
+        await page.keyboard.press('Control+Alt+ArrowDown'); await page.keyboard.type('X');
+        assert((await value()).includes('XCoins')); assert((await value()).includes('X+ [Count]'));
+        await setValue(longChapter); await go(2); await page.keyboard.press(modifier + '+/');
+        assert((await value()).includes('//Coins:') || (await value()).includes('// Coins:'));
+        await page.keyboard.press(modifier + '+z');
+        await page.keyboard.press(modifier + '+f');
+        await page.locator('.cm-search input[name=search]').fill('Coins');
+        await page.locator('.cm-search input[name=replace]').fill('Balance');
+        await page.locator('.cm-search button[name=replaceAll]').click();
+        assert((await value()).includes('Balance'));
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => require('./editorView.js').EditorView.focus());
+        await page.keyboard.press(modifier + '+p');
+        await page.locator('#goto-anything input').waitFor({ state: 'visible' });
+        await page.keyboard.press('Escape');
+    });
+
+    it('offers Ink completion and real diagnostics while retaining the disable preference', async function() {
+        await setValue(mainSource + '\n-> sh'); await go(9, 5);
+        await page.keyboard.press('Control+Space');
+        await page.locator('.cm-tooltip-autocomplete li').filter({ hasText: 'shop' }).first().click();
+        assert((await value()).endsWith('-> shop'));
+        await page.evaluate(() => require('./editorView.js').EditorView.setAutoCompleteDisabled(true));
+        await page.keyboard.press('Control+Space'); assert.equal(await page.locator('.cm-tooltip-autocomplete').count(), 0);
+        await setValue(mainSource + '\n-> missing_target\n');
+        await page.locator('#editor .cm-lint-marker-error').waitFor();
+        await setValue(mainSource); await page.waitForFunction(() => !document.querySelector('#editor .cm-lint-marker-error'));
+        await page.evaluate(() => require('./editorView.js').EditorView.setAutoCompleteDisabled(false));
+    });
+
+    it('reloads external changes, retains cursor/scroll/preferences and clears undo', async function() {
+        await show('chapter.ink'); await go(180, 3);
+        await page.waitForFunction(() => document.querySelector('#editor .cm-scroller').scrollTop > 500);
+        const saved = await page.evaluate(() => ({
+            pos: require('./editorView.js').EditorView.getCurrentCursorPos(),
+            scroll: document.querySelector('#editor .cm-scroller').scrollTop
+        }));
+        await page.evaluate(() => require('./editorView.js').EditorView.setAutoCompleteDisabled(true));
+        await fs.writeFile(path.join(projectDir, 'chapter.ink'), longChapter.replace('Coins:', 'Balance:'));
+        await page.waitForFunction(() => require('./editorView.js').EditorView.getValue().includes('Balance:'));
+        await page.waitForFunction(pos => require('./editorView.js').EditorView.getCurrentCursorPos().row === pos.row, saved.pos);
+        await page.waitForFunction(scroll => Math.abs(document.querySelector('#editor .cm-scroller').scrollTop - scroll) < 50, saved.scroll);
+        const reloaded = await value(); await page.keyboard.press(modifier + '+z'); assert.equal(await value(), reloaded);
+        await page.keyboard.press('Control+Space'); assert.equal(await page.locator('.cm-tooltip-autocomplete').count(), 0);
+        await page.locator('#player .innerText.active p.choice a').filter({ hasText: 'Enter' }).click();
+        await paintedText(page, 'Balance: 7.');
+        await page.evaluate(() => require('./editorView.js').EditorView.setAutoCompleteDisabled(false));
+    });
+
+    it('evaluates watch expressions, replaces both selections, blocks multiline input and removes cleanly', async function() {
+        await menu('Add watch expression...');
+        await page.locator('.expressionEditor .cm-content').waitFor(); await page.keyboard.type('coins');
+        await page.waitForFunction(() => require('./expressionWatchView.js').ExpressionWatchView.getExpression(0) === 'coins is {coins}');
+        await page.waitForFunction(() => document.querySelector('#player .evaluationResult')?.textContent.includes('coins is 0'));
+        for (const key of ['Enter', 'Shift+Enter', modifier + '+Enter']) await page.keyboard.press(key);
+        assert.equal(await page.evaluate(() => require('./expressionWatchView.js').ExpressionWatchView.getExpression(0)), 'coins is {coins}');
+        await app.evaluate(async ({ clipboard }) => { await clipboard.writeText('a\nb'); });
+        await page.keyboard.press(modifier + '+a'); await page.keyboard.press(modifier + '+v');
+        await page.waitForFunction(() => require('./expressionWatchView.js').ExpressionWatchView.getExpression(0) === 'a b');
+        await page.locator('.expressionWatch .removeButton').click();
+        assert.equal(await page.locator('.expressionEditor').count(), 0);
+    });
+
+    it('opens About using native menus and switches all themes without renderer errors', async function() {
+        const opened = app.waitForEvent('window'); await menu('About'); const about = await opened;
+        await about.waitForFunction(() => document.querySelector('#version-inkjs')?.innerText === 'inkjs version: 2.4.0');
+        await (await app.browserWindow(about)).evaluate(window => window.close());
+        for (const theme of ['dark', 'contrast', 'focus', 'main']) {
+            await (await app.browserWindow(page)).evaluate((window, theme) => window.webContents.send('change-theme', theme), theme);
+            await page.waitForFunction(theme => theme === 'main' ?
+                !['dark', 'contrast', 'focus'].some(name => document.querySelector('.window').classList.contains(name)) :
+                document.querySelector('.window').classList.contains(theme), theme);
+            assert.notEqual(await page.locator('#editor').evaluate(element => getComputedStyle(element).color), 'rgba(0, 0, 0, 0)');
+        }
+        await page.locator('#player .innerText.active p.choice a').filter({ hasText: 'Enter' }).click();
+        await paintedText(page, 'Coins: 7.');
+        await page.locator('.button.step-back').click();
+        await page.locator('#player .innerText.active p.choice a').filter({ hasText: 'Enter' }).waitFor();
+        await page.locator('.button.rewind').click(); await paintedText(page, 'A lantern glows.');
+    });
+
+    it('imports a template, exports a playable game and hot updates preserve the game and browser tab', async function() {
+        const template = path.join(projectDir, 'Imported Classic');
+        await fs.cp(path.join(sourceRoot, 'templates/classic'), template, { recursive: true });
+        await save();
+        await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('web-template').click());
+        const chooser = page.locator('#web-template-chooser'); await chooser.waitFor({ state: 'visible' });
+        await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, template);
+        await chooser.locator('[data-action=import]').click();
+        await page.waitForFunction(() => !document.querySelector('#web-template-chooser fieldset').disabled);
+        await chooser.getByRole('button', { name: 'Use template', exact: true }).click();
+        await chooser.waitFor({ state: 'hidden' });
+        const output = path.join(projectDir, 'web'); await fs.mkdir(output);
+        await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, output);
+        await menu('Export for web...');
+        await page.waitForFunction(directory => require('fs').existsSync(directory + '/story.js'), output);
+        await web.goto(pathToFileURL(path.join(output, 'index.html')).href);
+        await web.getByRole('link', { name: 'Enter', exact: true }).click(); await paintedText(web, 'Coins: 7.');
+        await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('live-browser-preview').click());
+        await page.waitForFunction(() => !!require('./inkProject.js').InkProject.currentProject.browserPreview);
+        const url = await app.evaluate(() => new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error('Live preview did not open a browser URL')), 15000);
+            global.inkyTestPreviewUrl.then(url => { clearTimeout(timer); resolve(url); });
+        }));
+        await web.goto(url); await web.getByRole('link', { name: 'Enter', exact: true }).click(); await paintedText(web, 'Coins: 7.');
+        await web.evaluate(() => { window.inkyTestNonce = 42; });
+        await show('chapter.ink'); await setValue(longChapter.replace('Coins:', 'Balance:')); await save();
+        await paintedText(web, 'Balance: 7.'); assert.equal(await web.evaluate(() => window.inkyTestNonce), 42);
+        await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('live-browser-preview').click());
+    });
+});
