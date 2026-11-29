@@ -13,6 +13,7 @@ const chapterSource = '=== shop ===\nCoins: {coins}.\n+ [Count]\n  ~ coins += 1\
 const longChapter = chapterSource + '\n' + Array.from({ length: 200 }, (_, i) => '// line ' + i).join('\n');
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 let app, browser, page, web, context, root, projectDir;
+let testStage, expectedReload;
 const pageErrors = [];
 
 async function menu(label) {
@@ -53,6 +54,31 @@ const show = file => page.evaluate(file => require('./inkProject.js').InkProject
 const go = (row, column = 0) => page.evaluate(([row, column]) => require('./editorView.js').EditorView.gotoLine(row, column), [row, column]);
 const setValue = text => page.evaluate(text => require('./editorView.js').EditorView.setValue(text), text);
 const save = () => page.evaluate(() => new Promise(resolve => require('./inkProject.js').InkProject.currentProject.save(resolve)));
+
+async function settledEditorViewport() {
+    await page.evaluate(async () => {
+        await document.fonts.ready;
+        const { EditorView } = require('@codemirror/view');
+        const view = EditorView.findFromDOM(document.querySelector('#editor .cm-editor'));
+        await new Promise(resolve => view.requestMeasure({
+            read: () => null,
+            write: () => requestAnimationFrame(resolve)
+        }));
+        delete window.inkyTestViewport;
+    });
+    await page.waitForFunction(() => {
+        const scroller = document.querySelector('#editor .cm-scroller');
+        const key = [scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight].join(':');
+        const previous = window.inkyTestViewport;
+        const stable = previous?.key === key ? previous.stable + 1 : 0;
+        window.inkyTestViewport = { key, stable };
+        return scroller.scrollTop > 500 && stable >= 3;
+    }, null, { timeout: 10000, polling: 'raf' });
+    return page.evaluate(() => ({
+        pos: require('./editorView.js').EditorView.getCurrentCursorPos(),
+        scroll: document.querySelector('#editor .cm-scroller').scrollTop
+    }));
+}
 
 async function cleanClose(window) {
     if (!window || window.isClosed()) return;
@@ -102,6 +128,7 @@ describe('packaged and development author workflows', function() {
 
     beforeEach(async function() {
         pageErrors.length = 0;
+        testStage = 'opening project'; expectedReload = null;
         await app.evaluate(() => {
             global.inkyTestPreviewUrl = new Promise(resolve => { global.inkyTestResolvePreview = resolve; });
         });
@@ -117,6 +144,7 @@ describe('packaged and development author workflows', function() {
             setImmediate(() => item.click());
         }, path.join(projectDir, 'story.ink'));
         page = await opened;
+        page.setDefaultTimeout(10000);
         await page.waitForFunction(filename => {
             const project = require('./inkProject.js').InkProject.currentProject;
             return project?.ready && project.mainInk.absolutePath() === filename && project.files.length === 2 &&
@@ -128,6 +156,7 @@ describe('packaged and development author workflows', function() {
             await page.waitForFunction(() => document.querySelector('#compile-status').textContent === 'Ready');
         }
         context = await browser.newContext(); web = await context.newPage();
+        testStage = 'project ready';
     });
 
     afterEach(async function() {
@@ -140,9 +169,14 @@ describe('packaged and development author workflows', function() {
                 return { status: document.querySelector('#author-status')?.textContent,
                     position: require('./editorView.js').EditorView.getCurrentCursorPos(),
                     scroll: document.querySelector('#editor .cm-scroller')?.scrollTop,
+                    documentFocused: document.hasFocus(), compileStatus: document.querySelector('#compile-status')?.textContent,
+                    player: document.querySelector('#player .innerText.active')?.textContent,
                     files: project?.files.map(file => ({ path: file.relativePath(), loading: file.isLoading,
                         dirty: file.hasUnsavedChanges, conflict: file.externalConflict, text: file.getValue().slice(0, 1000) })) };
             }).catch(error => ({ error: error.message }));
+            details.stage = testStage; details.expectedReload = expectedReload;
+            details.actualReload = expectedReload ? { pos: details.position, scroll: details.scroll } : null;
+            details.nativeFocused = await (await app.browserWindow(page)).evaluate(window => window.isFocused()).catch(() => null);
             await fs.writeFile(path.join(process.env.INKY_TEST_ARTIFACTS,
                 this.currentTest.title.replace(/[^a-z0-9]+/gi, '-') + '.json'), JSON.stringify(details, null, 2));
         }
@@ -236,19 +270,24 @@ describe('packaged and development author workflows', function() {
     });
 
     it('reloads external changes, retains cursor/scroll/preferences and clears undo', async function() {
+        testStage = 'positioning chapter and applying editor preference';
         await show('chapter.ink'); await go(180, 3);
-        await page.waitForFunction(() => document.querySelector('#editor .cm-scroller').scrollTop > 500);
-        const saved = await page.evaluate(() => ({
-            pos: require('./editorView.js').EditorView.getCurrentCursorPos(),
-            scroll: document.querySelector('#editor .cm-scroller').scrollTop
-        }));
         await page.evaluate(() => require('./editorView.js').EditorView.setAutoCompleteDisabled(true));
+        testStage = 'measuring stable pre-reload viewport';
+        const saved = expectedReload = await settledEditorViewport();
+        testStage = 'waiting for external source reload';
         await fs.writeFile(path.join(projectDir, 'chapter.ink'), longChapter.replace('Coins:', 'Balance:'));
         await page.waitForFunction(() => require('./editorView.js').EditorView.getValue().includes('Balance:'));
-        await page.waitForFunction(pos => require('./editorView.js').EditorView.getCurrentCursorPos().row === pos.row, saved.pos);
+        testStage = 'checking restored cursor and scroll';
+        await page.waitForFunction(pos => {
+            const actual = require('./editorView.js').EditorView.getCurrentCursorPos();
+            return actual.row === pos.row && actual.column === pos.column;
+        }, saved.pos);
         await page.waitForFunction(scroll => Math.abs(document.querySelector('#editor .cm-scroller').scrollTop - scroll) < 50, saved.scroll);
+        testStage = 'checking reload undo and autocomplete preference';
         const reloaded = await value(); await page.keyboard.press(modifier + '+z'); assert.equal(await value(), reloaded);
         await page.keyboard.press('Control+Space'); assert.equal(await page.locator('.cm-tooltip-autocomplete').count(), 0);
+        testStage = 'playing reloaded story';
         await page.locator('#player .innerText.active p.choice a').filter({ hasText: 'Enter' }).click();
         await paintedText(page, 'Balance: 7.');
         await page.evaluate(() => require('./editorView.js').EditorView.setAutoCompleteDisabled(false));
@@ -269,18 +308,28 @@ describe('packaged and development author workflows', function() {
     });
 
     it('opens About using native menus and switches all themes without renderer errors', async function() {
+        testStage = 'opening About';
         const opened = app.waitForEvent('window'); await menu('About'); const about = await opened;
+        about.setDefaultTimeout(10000);
         await about.waitForFunction(() => document.querySelector('#version-inkjs')?.innerText === 'inkjs version: 2.4.0');
+        testStage = 'closing About and restoring native project focus';
+        const closed = about.waitForEvent('close');
         await (await app.browserWindow(about)).evaluate(window => window.close());
+        await closed;
+        await (await app.browserWindow(page)).evaluate(window => window.focus());
+        await page.waitForFunction(() => document.hasFocus());
         for (const theme of ['dark', 'contrast', 'focus', 'main']) {
+            testStage = 'checking theme: ' + theme;
             await (await app.browserWindow(page)).evaluate((window, theme) => window.webContents.send('change-theme', theme), theme);
             await page.waitForFunction(theme => theme === 'main' ?
                 !['dark', 'contrast', 'focus'].some(name => document.querySelector('.window').classList.contains(name)) :
                 document.querySelector('.window').classList.contains(theme), theme);
             assert.notEqual(await page.locator('#editor').evaluate(element => getComputedStyle(element).color), 'rgba(0, 0, 0, 0)');
         }
+        testStage = 'playing after About and theme changes';
         await page.locator('#player .innerText.active p.choice a').filter({ hasText: 'Enter' }).click();
         await paintedText(page, 'Coins: 7.');
+        testStage = 'stepping back and restarting';
         await page.locator('.button.step-back').click();
         await page.locator('#player .innerText.active p.choice a').filter({ hasText: 'Enter' }).waitFor();
         await page.locator('.button.rewind').click(); await paintedText(page, 'A lantern glows.');
