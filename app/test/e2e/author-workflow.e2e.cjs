@@ -3,6 +3,8 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const vm = require('node:vm');
+const { Story } = require('inkjs');
 const { _electron, chromium } = require('playwright-core');
 
 const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
@@ -89,6 +91,7 @@ describe('packaged and development author workflows', function() {
             global.inkyTestPicker = { canceled: true };
             global.inkyTestUrls = [];
             dialog.showOpenDialog = async () => global.inkyTestPicker;
+            dialog.showSaveDialog = async () => global.inkyTestPicker;
             dialog.showMessageBox = async () => ({ response: 0 });
             shell.openExternal = async url => {
                 global.inkyTestUrls.push(url);
@@ -286,6 +289,26 @@ describe('packaged and development author workflows', function() {
         await page.waitForFunction(directory => require('fs').existsSync(directory + '/story.js'), output);
         await web.goto(pathToFileURL(path.join(output, 'index.html')).href);
         await web.getByRole('link', { name: 'Enter', exact: true }).click(); await paintedText(web, 'Coins: 7.');
+        const jsonTarget = path.join(projectDir, 'story.json');
+        await app.evaluate((_, file) => { global.inkyTestPicker = { canceled: false, filePath: file }; }, jsonTarget);
+        await menu('Export to JSON...');
+        await page.waitForFunction(file => {
+            try { return !!JSON.parse(require('fs').readFileSync(file, 'utf8')).root; } catch { return false; }
+        }, jsonTarget);
+        const jsonStory = new Story(JSON.parse(await fs.readFile(jsonTarget, 'utf8')));
+        assert.equal(jsonStory.ContinueMaximally().trim(), 'A lantern glows.');
+        jsonStory.ChooseChoiceIndex(0); assert.equal(jsonStory.ContinueMaximally().trim(), 'Coins: 7.');
+        const scriptTarget = path.join(output, 'story.js');
+        await fs.writeFile(scriptTarget, '// previous export');
+        await app.evaluate((_, file) => { global.inkyTestPicker = { canceled: false, filePaths: [file] }; }, scriptTarget);
+        await menu('Export story content only...');
+        await page.waitForFunction(file => {
+            try { return require('fs').readFileSync(file, 'utf8').startsWith('var storyContent = {'); } catch { return false; }
+        }, scriptTarget);
+        const exported = {}; vm.runInNewContext(await fs.readFile(scriptTarget, 'utf8'), exported);
+        const scriptStory = new Story(exported.storyContent);
+        assert.equal(scriptStory.ContinueMaximally().trim(), 'A lantern glows.');
+        scriptStory.ChooseChoiceIndex(0); assert.equal(scriptStory.ContinueMaximally().trim(), 'Coins: 7.');
         await webAction('.browser-preview', null, 'live-browser-preview');
         await page.waitForFunction(() => !!require('./inkProject.js').InkProject.currentProject.browserPreview);
         const url = await app.evaluate(() => new Promise((resolve, reject) => {
