@@ -61,12 +61,14 @@ describe('accessible pane sizing in the real app', function() {
             await page.mouse.move(handle.x + handle.width / 2, handle.y + 100);
             await page.mouse.down(); await page.mouse.move(main.x + main.width * 0.25, handle.y + 100, { steps: 8 }); await page.mouse.up();
             const prefs = path.join(await app.evaluate(({ app }) => app.getPath('userData')), 'view-settings.json');
-            assert(prefs.startsWith(root + path.sep), 'The test must use only its temporary profile');
             await page.waitForFunction(prefs => {
                 try { const layout = JSON.parse(require('fs').readFileSync(prefs, 'utf8')).paneLayout;
                     return Math.abs(layout.sidebar - 0.25) < 0.005 && Math.abs(layout.editor - 0.51) < 0.005;
                 } catch { return false; }
             }, prefs);
+            const [realPreferences, realRoot] = await Promise.all([fs.realpath(prefs), fs.realpath(root)]);
+            assert(realPreferences.startsWith(realRoot + path.sep),
+                `The test must use only its temporary profile: ${realPreferences} outside ${realRoot}`);
             const saved = JSON.parse(await fs.readFile(prefs, 'utf8')).paneLayout;
             assert.equal(await frame.locator('body').evaluate(() => window.splitterNonce), 123);
             await page.locator('.nav-toggle').click(); await page.locator('.sidebar').waitFor({ state: 'hidden' });
