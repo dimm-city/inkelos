@@ -16,13 +16,31 @@
 - **Support multi-file projects**: - Inky automatically infers your story's structure from the `INCLUDE` lines, meaning that there's no need for an additional project file. To create a new include file, simply type `INCLUDE yourfile.ink` where you want to include it.
 - **Export to JSON**: Although this isn't necessary if you're using the [ink-Unity-integration plugin](https://assetstore.unity.com/packages/tools/integration/ink-unity-integration-60055), Inky allows you to export to ink's compiled JSON format, which is especially useful in other ink runtime implementations, such as [inkjs](https://github.com/y-lohse/inkjs), for running **ink** on the web.
 - **File watching**: Modern text editors, including Inky, watch for changes to files on disk, so that if you change them it reflects those changes. This is especially helpful if you keep your **ink** in source control.
+- **Debug and Web preview**: Switch the right pane between the debugger and your selected web template. Each keeps its own playthrough; web preview updates when you save.
+- **Unsaved-work recovery**: Restore the last completed recovery snapshot after an interruption, including untitled stories and included files.
 
 ## Web templates
 
-Customize web exports with downloadable HTML/CSS templates, and use live browser
-preview to update the game automatically when saving. See the
+Customize web exports with downloadable HTML/CSS templates, and preview them inside
+Inky or in your browser with updates when saving. See the
 [template catalog and guide](./templates/README.md) for available templates,
 installation, usage and authoring instructions.
+
+## Saving and recovery
+
+The file status shows unsaved edits, saving, failures and disk conflicts. If another
+program changes a file with unsaved edits, choose **Keep my edits**, then save when
+ready, or **Discard edits and reload** to use the disk copy. A failed save leaves
+your edits available. Each file is saved independently; a project save is not an
+all-or-nothing transaction.
+
+Inky keeps debounced recovery snapshots in its user-data directory. After an
+interruption, reopen the story and choose **Restore** or **Discard recovery**;
+untitled stories are offered in a new window. Restoring fills unsaved editor buffers
+and does not write source files. Recovery covers the last completed snapshot;
+normal saves remain necessary. Snapshots are plaintext. Saving or discarding current
+edits clears their checkpoint; an offered recovery stays available until you decide
+whether to restore or discard it.
 
 ## Project status
 

@@ -12,6 +12,9 @@ Use the existing plain JavaScript modules; a framework migration is not required
 - `inkTokenizer.js` owns the pure Ink scanner. `inkLanguage.js` adapts its output
   to CodeMirror. Keep lexical rules in one place and compare incremental scanning
   with a fresh scan when changing grammar behavior.
+- `inkIdentifiers.js` defines Ink's compiler-specific character ranges. Tests
+  compare them with inkjs and representative native compilations; do not substitute
+  JavaScript's identifier rules.
 - `InkFile` owns its document and symbols; `InkProject` owns files and its watcher.
   Subscriptions return disposers. Closing, replacing or removing a model must
   cancel its subscriptions and pending work without destroying the shared view.
@@ -24,6 +27,16 @@ Use the existing plain JavaScript modules; a framework migration is not required
 - `ProjectWindow` owns native dialogs, project web settings and the browser-preview
   lifecycle. Persistent template/export choices remain in the existing story
   settings file; do not introduce a second settings store.
+- `PreviewPane` owns Debug/Web visibility and its sandboxed loopback iframe. Both
+  runtimes remain mounted and independent. `ProjectWindow` owns the shared preview
+  server; views consume its status and URL, rather than opening browsers themselves.
+- `sourcePersistence.js` owns per-file source replacement and conflict checks.
+  `InkProject` serializes saves and reconciles disk changes. `sourceRecovery.js`
+  in the host owns private recovery records; its renderer connector snapshots and
+  restores plaintext buffers. Recovery never automatically writes source files.
+- `AuthorStatus` renders file/conflict/recovery state and named decisions, without
+  filesystem access. `split.js` owns resize interaction and preferred ratios;
+  `ProjectWindow` persists them in the existing user view settings.
 - `webExporter.js` owns web-game generation and story-script updates in the host.
   Requests name a completed compiler session; `Inklecate` resolves its artifact
   only for the compiling window and revokes access on release or window teardown.
@@ -36,7 +49,8 @@ when changing its ownership; do not introduce a generic filesystem IPC API.
 ## CSS
 
 New controls use component-owned styles: `toolbar.css`, `problems-panel.css` and
-`web-template-chooser.css`. Prefix selectors with the component root or class;
+`web-template-chooser.css`, `preview-pane.css`, `author-status.css` and `splitter.css`.
+Prefix selectors with the component root or class;
 avoid collisions with Photon and unrelated controls. Editor styles belong in
 `inkTheme.css`. Shared control colors, spacing and geometry live in `ui-tokens.css`;
 themes override tokens instead of copying component rules. Keep remaining legacy
@@ -58,10 +72,9 @@ The CI matrix runs development and packaged workflows on Linux, macOS and Window
 
 ## Remaining work
 
-This first increment does not complete the modernization roadmap. Full renderer
-isolation, crash recovery and richer semantic navigation remain separate changes.
-The inherited scanner's Unicode identifiers are incomplete; the pending regression
-test records that gap. Compare native compiler and inkjs behavior before changing
-those grammar rules. Native IME and assistive-technology checks still require manual
+Full renderer isolation and richer semantic navigation remain separate changes.
+Compare native compiler and inkjs behavior before changing grammar rules.
+Recovery retains the last completed snapshot, and a multi-file save is not an
+all-or-nothing filesystem transaction. Native IME and assistive-technology checks still require manual
 verification. Narrow-window tests cover the new controls, not a redesign of the
 existing two-column editor/player layout.

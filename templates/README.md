@@ -37,20 +37,23 @@ templates as ZIP files. Extract the ZIP and locate the folder containing
    its browser tab, or enable [live browser preview](#live-browser-preview) for automatic updates. Use the same full export after changing templates or artwork.
 
 **Classic (built-in)** uses the original player without selecting a folder.
-The native play-as-you-write pane keeps its existing presentation; the selected
-web template is tested in the browser.
+The **Debug** pane keeps its existing presentation. **Web** previews the selected
+template inside Inky; **Open in browser** opens the same local preview separately.
 
-Template files are copied into the export, not executed by Inky. Installing a
-template does not run installation scripts. Full exports overwrite template
+Installing a template does not run installation scripts. Preview runs the template
+as a sandboxed web page, without access to Inky's editor or host APIs.
+Full exports overwrite template
 files but preserve unrelated destination files; they do not prune obsolete assets.
 Edit the template source and re-export rather than editing generated layout files.
 Browser saves depend on the player, compiled content and file location.
 
 ## Live browser preview
 
-Enable **File → Live browser preview** to open the selected template in your
-browser. Inky saves any unsaved project first (an untitled story asks for its
-filename), compiles it and opens one tab after the first successful export.
+Select **Web** above the right pane to preview the selected template in Inky.
+The first selection starts a local preview of the saved source without opening a
+browser or saving edits automatically. Save an untitled story first. **Debug** and
+**Web** keep independent playthroughs; switching modes does not transfer progress.
+Use **Open in browser**, also available in File, to open the preview externally.
 
 Saving the main story or an include automatically rebuilds and updates that tab.
 Successful source changes from another editor are also detected, including
@@ -59,11 +62,15 @@ published. If a disk change conflicts with unsaved Inky edits, resolve it and
 save the project to resume preview updates.
 
 Preview uses a private temporary export served only on this computer. It does
-not change your publishing folder or export preferences. Disabling the option
-or closing the project stops the server and removes its temporary files. The
-option starts disabled for each project session. It does not enable LAN/phone
+not change your publishing folder or export preferences. Closing the project stops
+the server and removes its temporary files. Switching back to Debug keeps Web alive
+so its playthrough is retained. Preview starts only when requested in each project
+session. It does not enable LAN/phone
 access or watch template HTML, CSS, JavaScript or artwork. Changing the selected
-template rebuilds and reloads the same preview tab.
+template rebuilds and reloads the preview. **Reload preview** reloads Web without
+changing Debug; a template may restore its own browser save when reloaded.
+After editing template assets, save the project to rebuild the temporary export,
+then use **Reload preview** or refresh the external browser to load those assets.
 
 Classic preserves compatible play progress and regenerates the current turn,
 including updated prose and choice labels. Earlier displayed turns remain as
