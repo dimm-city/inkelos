@@ -8,12 +8,16 @@ const {onForceQuit} = require('./forceQuitDetect');
 const {Inklecate} = require("./inklecate.js");
 const { fstat } = require('original-fs');
 const { createWebActions } = require('./webActions.js');
+const { registerWebExportHandlers } = require('./webExporter.js');
 
 const webActions = createWebActions({
     windows: ProjectWindow, app, dialog,
     refreshMenus: () => AppMenus.refresh(), translate: text => i18n._(text)
 });
 ipcMain.handle('web-action', (event, action) => webActions.fromRenderer(event, action));
+registerWebExportHandlers(ipcMain, {
+    windows: ProjectWindow, compiler: Inklecate, translate: text => i18n._(text)
+});
 
 
 function inkJSNeedsUpdating() {

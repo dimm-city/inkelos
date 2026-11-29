@@ -32,11 +32,25 @@ if (process.platform == "darwin" || process.platform == "linux") {
 
 var sessions = {};
 const isolatedExports = new Map();
+// Successful export files stay private to the compiling window until released.
+const exportArtifacts = new Map();
 
 
 function compile(compileInstruction, requester) {
 
     var sessionId = compileInstruction.sessionId;
+
+    if( compileInstruction.export ) {
+        for( const name of [sessionId, compileInstruction.namespace] ) {
+            if( typeof name !== 'string' || !name || name === '.' || name === '..' || /[\\/]/.test(name) ) {
+                throw new Error('Invalid compiler export session.');
+            }
+        }
+        const owner = exportArtifacts.get(sessionId)?.requester || sessions[sessionId]?.requesterWebContents
+            || isolatedExports.get(sessionId)?.requester;
+        if( owner && owner !== requester ) throw new Error('The compiler export belongs to another window.');
+        exportArtifacts.delete(sessionId);
+    }
 
     console.log(`Launching inklecate for session id '${sessionId}'`);
 
@@ -133,6 +147,7 @@ function compile(compileInstruction, requester) {
             sendAnyErrors();
 
             if( code == 0 || code === undefined ) {
+                if( jsonExportPath ) exportArtifacts.set(sessionId, { path: jsonExportPath, requester });
                 requester.send('inklecate-complete', sessionId, jsonExportPath);
             }
             else {
@@ -314,6 +329,7 @@ function stop(sessionId) {
 }
 
 function releaseExport(sessionId, requester) {
+    if( exportArtifacts.get(sessionId)?.requester === requester ) exportArtifacts.delete(sessionId);
     const exported = isolatedExports.get(sessionId);
     if( !exported || exported.requester !== requester ) return;
     isolatedExports.delete(sessionId);
@@ -327,6 +343,9 @@ function releaseExport(sessionId, requester) {
 ipc.on('release-export', (event, sessionId) => releaseExport(sessionId, event.sender));
 
 function killSessions(optionalBrowserWindow) {
+    for( const [id, artifact] of exportArtifacts ) {
+        if( !optionalBrowserWindow || artifact.requester === optionalBrowserWindow.webContents ) exportArtifacts.delete(id);
+    }
     for( const [id, exported] of isolatedExports ) {
         if( !optionalBrowserWindow || exported.requester === optionalBrowserWindow.webContents ) releaseExport(id, exported.requester);
     }
@@ -387,5 +406,10 @@ ipc.on("get-runtime-path-in-source", (event, runtimePath, sessionId) => {
 
 
 exports.Inklecate = {
-    killSessions: killSessions
+    killSessions: killSessions,
+    getExportArtifact(sessionId, requester) {
+        const artifact = exportArtifacts.get(sessionId);
+        if( !artifact || artifact.requester !== requester ) throw new Error('No completed export belongs to this window.');
+        return artifact.path;
+    }
 }

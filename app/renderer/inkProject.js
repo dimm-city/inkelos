@@ -382,7 +382,7 @@ InkProject.prototype.export = function(exportType, webExport = {}) {
         alert(i18n._('Project not quite fully loaded! Please try exporting again in a couple of seconds...'));
         return;
     }
-    LiveCompiler.exportJson(exportType != 'json', async (err, compiledJsonTempPath) => {
+    const compileId = LiveCompiler.exportJson(exportType != 'json', async (err, compiledJsonTempPath) => {
         if( err ) { alert(`${i18n._('Could not export:')} ${err}`); return; }
         try {
             let target;
@@ -395,12 +395,8 @@ InkProject.prototype.export = function(exportType, webExport = {}) {
                 });
                 if( result.canceled ) return;
                 target = result.filePaths[0];
-                const mainInkPath = this.mainInk.absolutePath();
-                if( mainInkPath && WebTemplates.contains(path.resolve(target), mainInkPath) ) {
-                    throw new Error(i18n._('Create or select a separate output folder, such as a web subfolder. The export folder must not contain your Ink source.'));
-                }
                 const template = webExport.template || null;
-                const script = await this.buildForWeb(compiledJsonTempPath, target, template);
+                const script = await this.buildForWeb(compileId, target, template);
                 await ipcRenderer.invoke('web-export-complete', target, script);
             } else if( exportType == 'js' ) {
                 const result = await ipcRenderer.invoke('showOpenDialog', {
@@ -413,9 +409,7 @@ InkProject.prototype.export = function(exportType, webExport = {}) {
                 });
                 if( result.canceled ) return;
                 target = result.filePaths[0];
-                const stat = await fs.promises.lstat(target);
-                if( !stat.isFile() ) throw new Error(i18n._('Choose an existing, regular story script file.'));
-                await this.convertJSONToJS(compiledJsonTempPath, target);
+                await this.convertJSONToJS(compileId, target);
             } else {
                 const result = await ipcRenderer.invoke('showSaveDialog', {
                     defaultPath: this.defaultJSONExportPath || (this.mainInk.absolutePath() || 'Untitled.ink').replace(/\.ink$/, '') + '.json',
@@ -429,6 +423,8 @@ InkProject.prototype.export = function(exportType, webExport = {}) {
             }
         } catch(error) {
             alert(`${i18n._('Could not export:')} ${error.message}`);
+        } finally {
+            ipcRenderer.send('release-export', compileId);
         }
     });
 }
@@ -462,37 +458,17 @@ InkProject.prototype.jsFilename = function() {
     return jsContentFilename;
 }
 
-// Convert JSON to JS file with "var storyContent = "
-InkProject.prototype.convertJSONToJS = async function(jsonFilePath, targetJSPath) {
-    const jsonContent = await fs.promises.readFile(jsonFilePath, "utf8");
-    await fs.promises.writeFile(targetJSPath, `var storyContent = ${jsonContent};`, "utf8");
+InkProject.prototype.convertJSONToJS = function(sessionId, targetJSPath) {
+    return ipcRenderer.invoke('update-web-story', { sessionId, target: targetJSPath });
 }
 
-InkProject.prototype.buildForWeb = async function(jsonFilePath, targetDirectory, templateDirectory = null, metadata = null) {
-    let templateDir = path.join(__dirname, "../../templates/classic");
-    if( templateDirectory ) {
-        try { templateDir = await WebTemplates.validateDirectory(templateDirectory); }
-        catch(error) {
-            throw new Error(i18n._('The web template is unavailable. Choose its folder again or select Classic (built-in).') + '\n' + error.message);
-        }
-    }
-    const jsFilename = templateDirectory ? "story.js" : (metadata ? metadata.script : this.jsFilename());
-
-    var storyTitle = path.basename(targetDirectory);
-    var mainInkTagDict = this.mainInk.symbols.globalDictionaryStyleTags;
-    if( mainInkTagDict && mainInkTagDict["title"] ) {
-        storyTitle = mainInkTagDict["title"];
-    }
-    if( metadata ) storyTitle = metadata.title;
-    const html = (await fs.promises.readFile(path.join(templateDir, "index.html"), "utf8"))
-        .replace(/##STORY TITLE##/g, () => storyTitle)
-        .replace(/##JAVASCRIPT FILENAME##/g, () => jsFilename);
-
-    await WebTemplates.copyDirectory(templateDir, targetDirectory, [jsFilename, "ink.js", "index.html"]);
-    await this.convertJSONToJS(jsonFilePath, path.join(targetDirectory, jsFilename));
-    await fs.promises.copyFile(path.join(__dirname, "../node_modules/inkjs/dist/ink.js"), path.join(targetDirectory, "ink.js"));
-    await fs.promises.writeFile(path.join(targetDirectory, "index.html"), html, "utf8");
-    return jsFilename;
+InkProject.prototype.buildForWeb = function(sessionId, targetDirectory, templateDirectory = null, metadata = null) {
+    const tags = this.mainInk.symbols.globalDictionaryStyleTags;
+    return ipcRenderer.invoke('build-web-game', {
+        sessionId, directory: targetDirectory, template: templateDirectory,
+        script: metadata ? metadata.script : this.jsFilename(),
+        title: metadata ? metadata.title : (tags && tags.title || path.basename(targetDirectory))
+    });
 }
 
 // Save-triggered exports use a private directory and never change publishing preferences.
@@ -534,7 +510,7 @@ InkProject.prototype.buildBrowserPreview = async function(preview) {
         const content = JSON.parse((await fs.promises.readFile(compiledPath, 'utf8')).replace(/^\uFEFF/, ''));
         const tags = new (require('inkjs').Story)(content).globalTags || [];
         const title = tags.find(tag => tag.startsWith('title:'));
-        await this.buildForWeb(compiledPath, directory, template,
+        await this.buildForWeb(compileId, directory, template,
             { script, title: title ? title.slice(6).trim() : path.basename(mainName, '.ink') });
         if( this.browserPreview !== preview || revision !== preview.revision ) return;
         await ipcRenderer.invoke('browser-preview-publish', preview.root, revision, content, template);
