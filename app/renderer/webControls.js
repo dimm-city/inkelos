@@ -4,7 +4,8 @@ function connectWebControls(toolbar, host, reportError) {
     const unsubscribe = host.onState(state => toolbar.setWebState(state));
     return {
         chooseWebTemplate: () => run(() => host.chooseWebTemplate()),
-        toggleBrowserPreview: () => run(() => host.toggleBrowserPreview()),
+        selectPreviewMode: mode => run(() => host.selectPreviewMode(mode)),
+        openBrowserPreview: () => run(() => host.openBrowserPreview()),
         exportForWeb: () => run(() => host.exportForWeb()),
         dispose: unsubscribe
     };

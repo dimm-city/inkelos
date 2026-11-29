@@ -20,6 +20,9 @@
     <link rel="stylesheet" href="toolbar.css">
     <link rel="stylesheet" href="problems-panel.css">
     <link rel="stylesheet" href="web-template-chooser.css">
+    <link rel="stylesheet" href="preview-pane.css">
+    <link rel="stylesheet" href="author-status.css">
+    <link rel="stylesheet" href="splitter.css">
     <link rel="stylesheet" href="inkTheme.css">
     <link rel="stylesheet" href="dark.css">
     <link rel="stylesheet" href="contrast.css">
@@ -44,7 +47,7 @@
         <div class="story-toolbar__actions">
           <div class="story-toolbar__web">
             <button type="button" class="button web-template i18n">Templates</button>
-            <button type="button" class="button browser-preview i18n" aria-pressed="false">Browser preview</button>
+            <button type="button" class="button browser-preview i18n">Open in browser</button>
             <button type="button" class="button web-export i18n">Export for web</button>
           </div>
           <div class="story-toolbar__play">
@@ -59,6 +62,7 @@
       </div>
 
       <div class="window-content">
+        <section id="author-status" aria-label="File status"></section>
 
         <div id="main">
            <div class="sidebar hidden">
@@ -99,7 +103,14 @@
             
             <div class="split"></div>
 
-            <div id="player">
+            <section id="preview-pane" aria-label="Game preview">
+              <div class="preview-modes" role="group" aria-label="Preview mode">
+                <span class="i18n">Preview</span>
+                <button type="button" data-preview-mode="debug" aria-pressed="true" class="i18n">Debug</button>
+                <button type="button" data-preview-mode="web" aria-pressed="false" class="i18n">Web</button>
+              </div>
+              <div class="preview-content">
+                <div id="player">
               
               <table class="expressionWatch">
                 <tbody>
@@ -115,7 +126,13 @@
                 </div>
               </div>
 
-            </div>
+                </div>
+                <div id="web-preview" hidden>
+                  <p class="preview-status" role="status"></p>
+                  <iframe title="Web game preview" sandbox="allow-scripts allow-same-origin" allow="autoplay"></iframe>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
 

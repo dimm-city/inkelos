@@ -11,7 +11,7 @@ const loadTestInk = false;
 // Helpers in global objects and namespace
 
 require("./util.js");
-require("./split.js");
+const { initializeSplitters } = require('./split.js');
 
 // Set up context menu
 require("./contextmenu.js");
@@ -28,10 +28,34 @@ const NavHistory = require("./navHistory.js").NavHistory;
 const GotoAnything = require("./goto.js").GotoAnything;
 const i18n = require("./i18n.js");
 const { connectWebControls } = require("./webControls.js");
+const { createPreviewPane } = require('./previewPane.js');
+const { createAuthorStatus } = require('./authorStatus.js');
 
-const webControls = connectWebControls(ToolbarView, {
+let previewMode = 'debug';
+let paneSplitters, savedPaneLayout;
+ipc.on('pane-layout', (event, layout) => {
+    savedPaneLayout = layout;
+    paneSplitters?.setLayout(layout);
+});
+const previewPane = createPreviewPane(document.querySelector('#preview-pane'), {
+    selectMode: mode => webControls.selectPreviewMode(mode)
+}, text => i18n._(text));
+const authorStatus = createAuthorStatus(document.querySelector('#author-status'), {
+    save: () => InkProject.currentProject?.save(),
+    keep: () => InkProject.currentProject?.resolveConflict('keep'),
+    reload: () => InkProject.currentProject?.resolveConflict('reload'),
+    restore: () => InkProject.currentProject?.restoreRecovery(),
+    discard: () => InkProject.currentProject?.discardRecovery(),
+    focusEditor: () => EditorView.focus()
+}, text => i18n._(text));
+const webControls = connectWebControls({ setWebState(state) {
+    previewMode = state.previewMode || 'debug';
+    ToolbarView.setWebState(state);
+    previewPane.setState(state);
+} }, {
     chooseWebTemplate: () => ipc.invoke('web-action', 'chooseWebTemplate'),
-    toggleBrowserPreview: () => ipc.invoke('web-action', 'toggleBrowserPreview'),
+    selectPreviewMode: mode => ipc.invoke('web-action', 'selectPreviewMode', mode),
+    openBrowserPreview: () => ipc.invoke('web-action', 'openBrowserPreview'),
     exportForWeb: () => ipc.invoke('web-action', 'exportForWeb'),
     onState(listener) {
         const handler = (event, state) => listener(state);
@@ -39,9 +63,15 @@ const webControls = connectWebControls(ToolbarView, {
         return () => ipc.removeListener('web-state', handler);
     }
 }, error => alert(error.message));
-window.addEventListener('unload', () => webControls.dispose());
+window.addEventListener('unload', () => {
+    webControls.dispose(); previewPane.dispose(); authorStatus.dispose();
+    paneSplitters?.dispose();
+});
 
 InkProject.setEvents({
+    persistenceState: state => { authorStatus.setState(state); previewPane.setDirty(state.dirty); },
+    recoveryAvailable: record => authorStatus.setRecovery(record),
+    recoveryError: error => authorStatus.setRecoveryError(error),
     "newProject": (project) => {
         EditorView.focus();
         LiveCompiler.setProject(project);
@@ -72,6 +102,11 @@ InkProject.setEvents({
 // Wait for DOM to be ready before kicking most stuff off
 // (some of the views get confused otherwise)
 $(document).ready(() => {
+    paneSplitters = initializeSplitters(document, {
+        onChange: layout => ipc.invoke('set-pane-layout', layout).catch(error => alert(i18n._('Could not save pane layout.') + '\n' + error.message)),
+        resize: () => EditorView.resize(), translate: text => i18n._(text)
+    });
+    paneSplitters.setLayout(savedPaneLayout || {});
     if( InkProject.currentProject == null ) {
         InkProject.startNew();
         // Debug
@@ -283,17 +318,18 @@ ExpressionWatchView.setEvents({
 
 ToolbarView.setEvents({
     chooseWebTemplate: webControls.chooseWebTemplate,
-    toggleBrowserPreview: webControls.toggleBrowserPreview,
+    openBrowserPreview: webControls.openBrowserPreview,
     exportForWeb: webControls.exportForWeb,
     toggleSidebar: (id, buttonId) => { NavView.toggle(id, buttonId); },
     navigateBack: () => NavHistory.back(),
     navigateForward: () => NavHistory.forward(),
     selectIssue: gotoIssue,
     stepBack: () => {
+        if (previewMode !== 'debug') return;
         PlayerView.previewStepBack();
         LiveCompiler.stepBack();
     },
-    rewind:   () => { LiveCompiler.rewind(); },
+    rewind: () => { if (previewMode === 'web') previewPane.restart(); else LiveCompiler.rewind(); },
     didSetTitle: (title) => {
         if( process.platform == "win32" ) {
             ipc.send("set-native-window-title", title);

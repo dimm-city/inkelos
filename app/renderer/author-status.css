@@ -1,0 +1,49 @@
+#author-status {
+  position: absolute;
+  top: var(--ui-toolbar-height);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+  background: var(--ui-surface);
+  font: 12px/1.5 system-ui, sans-serif;
+}
+#author-status .author-status-summary {
+  overflow-wrap: anywhere;
+}
+#author-status p {
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#author-status[data-phase="failed"] .author-status-message,
+#author-status[data-phase="conflict"] .author-status-message {
+  color: var(--ui-error);
+}
+#author-status .author-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#author-status button {
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  color: var(--ui-text);
+  background: var(--ui-raised);
+  font: inherit;
+}
+#author-status button:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+}
+#author-status [hidden] { display: none; }
+#main {
+  top: calc(var(--ui-toolbar-height) + var(--ui-author-status-height, 0px));
+}

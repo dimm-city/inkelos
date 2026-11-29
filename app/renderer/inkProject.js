@@ -1,4 +1,5 @@
 const {ipcRenderer} = require("electron");
+const { createSourceRecovery } = require('./sourceRecovery.js');
 const path = require("path");
 const fs = require("fs");
 const _ = require("lodash");
@@ -42,7 +43,7 @@ function InkProject(mainInkFilePath) {
     // Wait for all project files to be found before starting first compilation
     this.ready = false;
 
-    // Make sure a project save is atomic   
+    // Source files are saved independently; overlapping Save requests are serialized.
     this.saveActive = false;
 
     this.startFileWatching();
@@ -51,16 +52,14 @@ function InkProject(mainInkFilePath) {
 InkProject.prototype.createInkFile = function(anyPath, isBrandNew, loadErrorCallback) {
     var inkFile = new InkFile(anyPath || null, this.mainInk, isBrandNew, this.inkMode, {
         fileChanged: () => { 
-            if( inkFile.hasUnsavedChanges && !this.unsavedFiles.contains(inkFile) ) {
-                this.unsavedFiles.push(inkFile);
-                this.refreshUnsavedChanges();
-            }
-
             // When a file is changed its state may change to have unsaved changes,
             // which should be reflected in the sidebar (unsaved files are bold).
             // Newly added INCLUDE lines get the callback includesChanged, below.
             this.refreshIncludes();
+            this.refreshUnsavedChanges();
         },
+
+        persistenceChanged: () => this.notifyPersistenceState(),
 
         diskLoaded: () => this.scheduleBrowserPreview(),
 
@@ -187,17 +186,47 @@ InkProject.prototype.sortFileList = function() {
 }
 
 InkProject.prototype.refreshUnsavedChanges = function() {
-
+    this.unsavedFiles = this.files.filter(file => file.hasUnsavedChanges);
     this.hasUnsavedChanges = this.unsavedFiles.length > 0;
-
-    // Update NavView for whether files are bold or not
-    // TODO: This could be faster if it simply refreshes the state rather than
-    // rebuilding the entire nav view hierarchy
     NavView.setFiles(this.mainInk, this.files);
-
-    // Overall, are there *any* unsaved changes, and has the state changed?
-    // Change the dot in the Mac close window button
     ipcRenderer.send("change-mac-dot", this.hasUnsavedChanges);
+    this.notifyPersistenceState();
+}
+
+InkProject.prototype.notifyPersistenceState = function() {
+    if (this.disposed) return;
+    const conflict = this.files.find(file => file.externalConflict);
+    const failed = this.files.find(file => file.saveState === 'failed');
+    const dirty = this.files.some(file => file.hasUnsavedChanges);
+    const phase = this.saveActive ? 'saving' : conflict ? 'conflict' : failed ? 'failed' : dirty ? 'dirty' : 'saved';
+    if (InkProject.events.persistenceState) InkProject.events.persistenceState({
+        filename: this.activeInkFile?.filename() || this.mainInk.filename(), phase, dirty,
+        message: failed ? failed.filename() + ': ' + failed.saveError : conflict ? conflict.filename() + ': changed on disk.' : null,
+        conflict: conflict ? { filename: conflict.filename(), relativePath: conflict.relativePath(), deleted: conflict.externalConflict.deleted } : null
+    });
+    this.recovery?.changed();
+}
+
+InkProject.prototype.restoreRecovery = function() { return this.recovery?.restore() || Promise.resolve(); }
+InkProject.prototype.discardRecovery = function() { return this.recovery?.discard() || Promise.resolve(); }
+
+InkProject.prototype.resolveConflict = async function(action) {
+    const file = this.files.find(file => file.externalConflict);
+    if (!file || this.disposed) return;
+    if (action === 'keep') file.keepLocalChanges();
+    else if (action === 'reload') {
+        await file.reconcileDisk();
+        if (!file.externalConflict) return;
+        if (file.externalConflict.content === null) return;
+        const content = file.externalConflict.content;
+        file.loadGeneration++; file.justLoadedContent = true; file.document.setValue(content, true); file.justLoadedContent = false;
+        file.diskContent = content; file.externalConflict = null; file.saveError = null;
+        file.hasUnsavedChanges = !file.absolutePath(); file.saveState = file.hasUnsavedChanges ? 'dirty' : 'saved'; file.symbols.parse();
+        file.events?.fileChanged();
+        if (this.browserPreview) this.browserPreview.conflict = this.files.some(file => !!file.externalConflict);
+        this.scheduleBrowserPreview();
+    } else throw new Error('Unknown source conflict action.');
+    this.refreshUnsavedChanges();
 }
 
 InkProject.prototype.startFileWatching = function() {
@@ -230,7 +259,7 @@ InkProject.prototype.startFileWatching = function() {
     }
 
     this.fileWatcher.on("add", newlyFoundAbsFilePath => {
-        if( this.saveActive ) return; // ignore file watching while atomic save is active
+        if (this.saveActive) return; // Completion reconciles every source after saving.
         if( tryUpdateSettingsFile(newlyFoundAbsFilePath) ) return;
         if (!isInkFile(newlyFoundAbsFilePath)) { return; }
 
@@ -252,49 +281,30 @@ InkProject.prototype.startFileWatching = function() {
         }
     });
 
-    this.fileWatcher.on("change", updatedAbsFilePath => {
-        if( this.saveActive ) return; // ignore file watching while atomic save is active
-        if( tryUpdateSettingsFile(updatedAbsFilePath) ) return;
-        if (!isInkFile(updatedAbsFilePath)) { return; }
-
-        var relPath = path.relative(this.mainInk.projectDir, updatedAbsFilePath);
-        var inkFile = _.find(this.files, f => f.relativePath() == relPath);
-        if( inkFile ) {
-            // TODO: maybe ask user if they want to overwrite? not sure I want to though
-            if( !inkFile.hasUnsavedChanges ) {
-
-                if( this.activeInkFile == inkFile )
-                    EditorView.saveCursorPos();
-
-                inkFile.tryLoadFromDisk(err => {
-                    if( !err && this.activeInkFile == inkFile )
-                        setImmediate(() => EditorView.restoreCursorPos());
-                });
-            } else if( this.browserPreview ) {
-                const preview = this.browserPreview;
-                fs.promises.readFile(updatedAbsFilePath, 'utf8').then(content => {
-                    // A watch event can be our own save or a metadata-only touch.
-                    if( this.browserPreview !== preview || !inkFile.hasUnsavedChanges ||
-                        content.replace(/^\uFEFF/, '') === inkFile.diskContent ) return;
-                    preview.conflict = true;
-                    preview.revision++;
-                    clearTimeout(preview.timer);
-                    ipcRenderer.send('browser-preview-error', preview.root, i18n._('A source file changed on disk while it has unsaved edits in Inky. Save the project to resolve the conflict.'));
-                }).catch(error => ipcRenderer.send('browser-preview-error', preview.root, error.message));
-            }
-        }
+    this.fileWatcher.on("change", async updatedAbsFilePath => {
+        if (this.saveActive) return; // Completion reconciles every source after saving.
+        if (tryUpdateSettingsFile(updatedAbsFilePath) || !isInkFile(updatedAbsFilePath)) return;
+        const relPath = path.relative(this.mainInk.projectDir, updatedAbsFilePath);
+        const file = this.files.find(file => file.relativePath() === relPath);
+        if (!file) return;
+        if (this.activeInkFile === file) EditorView.saveCursorPos();
+        await file.reconcileDisk();
+        if (this.disposed) return;
+        if (this.activeInkFile === file) EditorView.restoreCursorPos();
+        this.refreshUnsavedChanges();
+        if (this.browserPreview && file.externalConflict) this.browserPreview.conflict = true;
+        this.scheduleBrowserPreview();
     });
     this.fileWatcher.on("unlink", removedAbsFilePath => {
-        if( this.saveActive ) return; // ignore file watching while atomic save is active
+        if (this.saveActive) return; // Completion reconciles every source after saving.
         if( tryUpdateSettingsFile(removedAbsFilePath) ) return;
         if (!isInkFile(removedAbsFilePath)) { return; }
 
         var relPath = path.relative(this.mainInk.projectDir, removedAbsFilePath);
         var inkFile = _.find(this.files, f => f.relativePath() == relPath);
         if( inkFile ) {
-            if( !inkFile.hasUnsavedChanges && inkFile != this.mainInk ) {
-                this.removeInkFile(inkFile);
-            }
+            if (!inkFile.hasUnsavedChanges && inkFile !== this.mainInk) this.removeInkFile(inkFile);
+            else inkFile.reconcileDisk().then(() => { if (!this.disposed) this.refreshUnsavedChanges(); });
             this.scheduleBrowserPreview();
         }
     });
@@ -318,62 +328,55 @@ InkProject.prototype.showInkFile = function(inkFile) {
 
         EditorView.showInkFile(inkFile);
         InkProject.events.didSwitchToInkFile(this.activeInkFile);
+        this.notifyPersistenceState();
     }
 }
 
 InkProject.prototype.save = function(afterSaveCallback) {
-
-    // Make saving atomic, don't save again if we're already saving
-    if( this.saveActive ) return;
-    this.saveActive = true;
-
-    var wasUnsaved = !this.mainInk.projectDir;
-
-    var filesRemaining = this.files.length;
-    var includeFiles = _.filter(this.files, f => f != this.mainInk);
-
-    var allSuccess = true;
-
-    var singleFileSaveComplete = (file, success) => {
-        allSuccess = allSuccess && success;
-        if( success && !file.hasUnsavedChanges ) this.unsavedFiles.remove(file);
-
-        filesRemaining--;
-        if( filesRemaining == 0 ) {
-            this.refreshUnsavedChanges();
-
-            if( allSuccess )
-                InkProject.events.didSave();
-
-            this.saveActive = false;
-            if( allSuccess ) {
-                if( this.browserPreview ) this.browserPreview.conflict = false;
-                this.scheduleBrowserPreview();
+    const run = async () => {
+        if (this.disposed) return false;
+        this.saveActive = true; this.notifyPersistenceState();
+        const wasUnsaved = !this.mainInk.projectDir;
+        let success = true;
+        try {
+            for (const file of [this.mainInk, ...this.files.filter(file => file !== this.mainInk)]) {
+                try {
+                    const saved = await file.save();
+                    success = saved && success;
+                    if (this.disposed) return false;
+                    if (file === this.mainInk) {
+                        if (!saved) break;
+                        ipcRenderer.send('main-file-saved', this.mainInk.absolutePath());
+                        if (wasUnsaved) this.startFileWatching();
+                    }
+                } catch (error) {
+                    success = false; file.saveState = 'failed'; file.saveError = error.message;
+                    if (file === this.mainInk) break;
+                }
             }
-            if( afterSaveCallback ) afterSaveCallback(allSuccess);
-        }
-    }
-
-    // Save main ink to ensure the other files have a base directory path
-    this.mainInk.save(success => {
-        singleFileSaveComplete(this.mainInk, success);
-
-        ipcRenderer.send("main-file-saved", this.mainInk.absolutePath());
-
-        // May not be a success if cancelled, in which case we stop early
-        if( success ) {
-
-            if( wasUnsaved ) this.startFileWatching();
-
-            includeFiles.forEach(f => f.save(success => singleFileSaveComplete(f, success)));
-        } 
-        
-        // Cancel the save process because main ink file save failed
-        else {
+        } finally {
             this.saveActive = false;
-            if( filesRemaining > 0 && afterSaveCallback ) afterSaveCallback(false);
+            if (!this.disposed) {
+                // Watch notifications may be coalesced or arrive while replacing a file.
+                for (const file of this.files) if (file.reconcileDisk) await file.reconcileDisk();
+                this.refreshUnsavedChanges();
+            }
         }
-    });
+        if (this.disposed) return false;
+        success = success && !this.hasUnsavedChanges;
+        if (success) {
+            InkProject.events.didSave();
+            if (this.recovery) await this.recovery.saved();
+            if (this.browserPreview) this.browserPreview.conflict = false;
+            this.scheduleBrowserPreview();
+        }
+        return success;
+    };
+    const promise = (this.savePromise || Promise.resolve()).then(run);
+    this.savePromise = promise;
+    promise.finally(() => { if (this.savePromise === promise) this.savePromise = null; });
+    if (afterSaveCallback) promise.then(afterSaveCallback);
+    return promise;
 }
 
 // JSON export suggestions are independent of the saved web-export association.
@@ -482,11 +485,16 @@ InkProject.prototype.scheduleBrowserPreview = function() {
 
 InkProject.prototype.buildBrowserPreview = async function(preview) {
     if( this.browserPreview !== preview || preview.running || preview.conflict ) return;
+    if (!this.mainInk.absolutePath()) {
+        ipcRenderer.send('browser-preview-status', preview.root, 'waiting');
+        return;
+    }
     if( !this.ready || this.files.some(file => file.isLoading) || this.saveActive ) {
         preview.timer = setTimeout(() => { if( !preview.running ) preview.task = this.buildBrowserPreview(preview); }, 120);
         return;
     }
     preview.running = true;
+    ipcRenderer.send('browser-preview-status', preview.root, 'building');
     const revision = preview.revision, template = preview.template;
     const directory = path.join(preview.root, String(revision));
     let compiledPath, compileId;
@@ -542,7 +550,7 @@ InkProject.prototype.tryClose = function() {
             
             // Don't save
             else if( response == 1 ) {
-                this.closeImmediate();
+                this.discardRecovery().then(() => this.closeImmediate());
             }
             
             // Cancel
@@ -568,6 +576,7 @@ InkProject.prototype.closeImmediate = function() {
 InkProject.prototype.dispose = function() {
     if (this.disposed) return;
     this.disposed = true;
+    this.recovery?.dispose();
     if (this.fileWatcher) {
         this.fileWatcher.removeAllListeners();
         this.fileWatcher.close();
@@ -712,6 +721,14 @@ InkProject.setProject = function(project) {
     if (InkProject.currentProject && InkProject.currentProject !== project) InkProject.currentProject.dispose();
     InkProject.currentProject = project;
     InkProject.events.newProject(project);
+    project.notifyPersistenceState?.();
+    if (project.mainInk) {
+        project.recovery = createSourceRecovery(project, ipcRenderer, {
+            available: value => InkProject.events.recoveryAvailable?.(value),
+            error: message => InkProject.events.recoveryError?.(message)
+        });
+        project.recovery.start();
+    }
 }
 
 ipcRenderer.on("set-project-main-ink-filepath", (event, filePath) => {
@@ -760,11 +777,8 @@ ipcRenderer.on('browser-preview-start', async (event, options) => {
     if( !project ) return;
     const preview = { ...options, revision: 0, running: false };
     project.browserPreview = preview;
-    if( !project.mainInk.absolutePath() || project.hasUnsavedChanges ) {
-        project.save(success => {
-            if( !success ) ipcRenderer.send('browser-preview-cancel');
-        });
-    } else project.scheduleBrowserPreview();
+    if (project.mainInk.absolutePath()) project.scheduleBrowserPreview();
+    else ipcRenderer.send('browser-preview-status', preview.root, 'waiting');
 });
 
 ipcRenderer.on('browser-preview-stop', async (event, root) => {

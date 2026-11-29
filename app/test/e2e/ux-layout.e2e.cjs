@@ -39,11 +39,19 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                     window.problems = exports.createProblemsPanel(document.querySelector('#problems-panel'), document.querySelector('.problems-toggle'), () => {});
                     window.problems.update(['ERROR', 'WARNING', 'TODO'].map(type => ({type, filename: 'A very long chapter file.ink', lineNumber: 24, message: 'A target needs fixing; this is a long message that must wrap instead of widening the panel.'})));
                 }, problems);
+                const components = await Promise.all(['authorStatus.js', 'previewPane.js'].map(name => fs.readFile(path.join(renderer, name), 'utf8')));
+                await page.evaluate(([statusSource, previewSource]) => {
+                    function load(source) { const module = { exports: {} }; new Function('module', source)(module); return module.exports; }
+                    window.authorStatusView = load(statusSource).createAuthorStatus(document.querySelector('#author-status'), {});
+                    window.authorStatusView.setState({ filename: 'A very long story filename.ink', phase: 'dirty', dirty: true });
+                    window.previewView = load(previewSource).createPreviewPane(document.querySelector('#preview-pane'), { selectMode() {} });
+                    window.previewView.setState({ previewMode: 'web', previewStatus: 'waiting' });
+                }, components);
                 const layout = await page.evaluate(() => {
                     const rect = element => { const { x, y, width, height, right, bottom } = element.getBoundingClientRect(); return { x, y, width, height, right, bottom }; };
                     const toolbar = document.querySelector('#toolbar');
                     return {
-                        viewport: innerWidth, toolbar: rect(toolbar), main: rect(document.querySelector('#main')), panel: rect(document.querySelector('#problems-panel')),
+                        viewport: innerWidth, toolbar: rect(toolbar), main: rect(document.querySelector('#main')), authorStatus: rect(document.querySelector('#author-status')), panel: rect(document.querySelector('#problems-panel')),
                         buttons: [...toolbar.querySelectorAll('button')].map(button => ({ name: button.textContent.trim() || button.getAttribute('aria-label'), ...rect(button), clipped: button.scrollWidth > button.clientWidth + 1 })),
                         overflow: document.documentElement.scrollWidth > innerWidth,
                         selectScheme: getComputedStyle(document.querySelector('#problem-severity')).colorScheme,
@@ -63,6 +71,8 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                     assert(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y, `${width}px: ${a.name} overlaps ${b.name}`);
                 }
                 assert(layout.main.y >= layout.toolbar.bottom - 1, 'editor/player overlaps toolbar');
+                assert(layout.authorStatus.y >= layout.toolbar.bottom - 1, 'file status overlaps toolbar');
+                assert(layout.main.y >= layout.authorStatus.bottom - 1, 'file status overlays editor/preview');
                 assert(layout.main.bottom <= layout.panel.y + 1, 'Problems overlays editor/player instead of occupying space');
                 assert(layout.main.height > 100, 'Problems leaves too little editing space');
                 assert(!layout.overflow, 'window has horizontal overflow');
@@ -73,6 +83,24 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                 const chooser = await page.locator('#web-template-chooser').boundingBox();
                 assert(chooser.x >= 0 && chooser.x + chooser.width <= width, 'template dialog escapes the viewport');
                 await page.locator('#web-template-chooser').evaluate(dialog => dialog.close());
+                await page.evaluate(() => {
+                    window.authorStatusView.setState({ filename: 'story.ink', phase: 'conflict', dirty: true,
+                        conflict: { filename: '/home/author/projects/a-long-project-name/chapters/a-long-chapter-name.ink' } });
+                    window.authorStatusView.setRecovery({ projectName: '/home/author/projects/recovered-story.ink', fileCount: 2 });
+                });
+                await page.getByRole('button', { name: 'Restore', exact: true }).focus();
+                assert.notEqual(await page.getByRole('button', { name: 'Restore', exact: true }).evaluate(element => getComputedStyle(element).outlineStyle), 'none');
+                const conflictLayout = await page.evaluate(() => ({
+                    mainTop: document.querySelector('#main').getBoundingClientRect().top,
+                    mainBottom: document.querySelector('#main').getBoundingClientRect().bottom,
+                    statusBottom: document.querySelector('#author-status').getBoundingClientRect().bottom,
+                    panelTop: document.querySelector('#problems-panel').getBoundingClientRect().top,
+                    overflow: document.documentElement.scrollWidth > innerWidth
+                }));
+                assert(conflictLayout.mainTop >= conflictLayout.statusBottom - 1, 'conflict/recovery prompt overlays editor/preview');
+                assert(conflictLayout.mainBottom <= conflictLayout.panelTop + 1, 'Problems overlaps conflict workspace');
+                assert(conflictLayout.mainBottom - conflictLayout.mainTop > 100, 'conflict/recovery feedback leaves too little editing space');
+                assert(!conflictLayout.overflow, 'conflict/recovery prompt widens window');
                 await page.close();
             }
         }

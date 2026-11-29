@@ -13,31 +13,6 @@ div {
   display: none;
 }
 
-.split {
-  position: absolute;
-  display: block;
-  overflow: visible;
-  width: 1px;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  background: #DDD;
-  z-index: 10;
-}
-
-.split .grip {
-  position: absolute;
-  display: block;
-  width: 10px;
-  left: -5px;
-  right: -5px;
-  top: 0;
-  bottom: 0;
-  z-index: 50;
-  background: none;
-  cursor: col-resize;
-}
-
 .sidebar {
   position: absolute;
   display: block;

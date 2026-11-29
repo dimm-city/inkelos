@@ -26,7 +26,7 @@ async function fixture() {
         navigateBack: () => calls.push(['back']), navigateForward: () => calls.push(['forward']),
         rewind: () => calls.push(['restart']), stepBack: () => calls.push(['step']),
         selectIssue: issue => calls.push(['issue', issue]), didSetTitle: title => calls.push(['title', title]),
-        chooseWebTemplate: () => calls.push(['templates']), toggleBrowserPreview: () => calls.push(['preview']),
+        chooseWebTemplate: () => calls.push(['templates']), openBrowserPreview: () => calls.push(['preview']),
         exportForWeb: () => calls.push(['export'])
     });
     return { window, document: window.document, view: exports.ToolbarView, calls };
@@ -145,13 +145,18 @@ test('Problems uses text rather than HTML and supports Escape/close focus return
     assert.equal(document.activeElement.getAttribute('aria-expanded'), 'false');
 });
 
-test('web state is persistent, accessible plain text and preview state is reflected on its control', async () => {
+test('web state is persistent plain text and play controls target the visible runtime mode', async () => {
     const { document, view } = await fixture();
-    view.setWebState({ templateName: '<Custom & player>', previewEnabled: true, directory: '/exports/<game>' });
+    view.setWebState({ templateName: '<Custom & player>', previewMode: 'web', directory: '/exports/<game>' });
     const summary = document.querySelector('#web-status');
     assert(summary.textContent.includes('<Custom & player>')); assert(summary.textContent.includes('/exports/<game>'));
     assert.equal(summary.querySelector('custom'), null);
-    assert.equal(document.querySelector('.browser-preview').getAttribute('aria-pressed'), 'true');
+    assert.equal(document.querySelector('.step-back').hidden, true);
+    assert.equal(document.querySelector('.rewind').textContent, 'Reload preview');
+    assert.equal(document.querySelector('.browser-preview').textContent, 'Open in browser');
+    view.setPreviewMode('debug');
+    assert.equal(document.querySelector('.step-back').hidden, false);
+    assert.equal(document.querySelector('.rewind').textContent, 'Restart');
 });
 
 test('closing Problems is respected across compile resets and refreshes', async () => {

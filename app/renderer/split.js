@@ -1,56 +1,116 @@
-const $ = window.jQuery = require('./jquery-2.2.3.min.js');
+const minimumPaneWidth = 100;
+const preferredRatio = split => parseFloat(split.style.getPropertyValue('--split-ratio'));
+const bounds = width => width > 0 ? Math.min(minimumPaneWidth / width, 0.5) : 0.5;
+const clamp = (ratio, width) => Math.max(bounds(width), Math.min(1 - bounds(width), ratio));
 
-const { EditorView } = require("./editorView.js");
+// Navigation owns visibility/column animation; the splitter owns a chosen width.
+function sidebarSize(split, width, columns = parseFloat(split.style.getPropertyValue('--sidebar-columns')) || 1) {
+    const ratio = preferredRatio(split);
+    return width * clamp(Number.isFinite(ratio) ? ratio : columns * 200 / width, width);
+}
 
-const widthLimit = 100;
-
-$(document).ready(() => {
-    $(".split").each(function() {
-
-        var $split = $(this);
-        var $left = $split.prev();
-        var $right = $split.next();
-        var $parent = $split.parent();
-
-        var $grip = $split.append(`<div class="grip"></div>`);
-
-        var isDragging = false;
-
-        $grip.mousedown(function() {
-            isDragging = true;
-            event.preventDefault();
-        });
-        $(document).mousemove(function(event) {
-            if( isDragging ) {
-                var x0 = $parent.offset().left;
-                var x = event.pageX - x0;
-                var width = $parent.width();
-
-                if( x < widthLimit )
-                    x = widthLimit;
-                if( x > width-widthLimit )
-                    x = width-widthLimit;
-
-                var percent = 100 * (x / width);
-                var fromLeft = percent + "%";
-                var fromRight = (100-percent) + "%";
-
-                $left.css({"right": fromRight, "width": fromLeft});
-                $right.css({"left": fromLeft, "width": fromRight});
-                $split.css("left", fromLeft);
-
-                // Hack... not sure of a better way to do this
-                // (always resize editor since both the centre split
-                // and the sidebar split will affect it)
-                EditorView.resize();
-
-                event.preventDefault();
-            }
-        });
-        $(document).mouseup(function() {
-            isDragging = false;
-            event.preventDefault();
-        });
-
+function initializeSplitters(document, { onChange = () => {}, resize = () => {}, translate = text => text } = {}) {
+    const window = document.defaultView, cleanups = [];
+    const surface = document.querySelector('.window') || document.documentElement;
+    let drag = null;
+    const entries = [...document.querySelectorAll('.split')].map(split => {
+        const left = split.previousElementSibling, right = split.nextElementSibling;
+        const key = left.classList.contains('sidebar') ? 'sidebar' : 'editor';
+        if (!left.id) left.id = key;
+        split.setAttribute('role', 'separator'); split.tabIndex = 0;
+        split.setAttribute('aria-orientation', 'vertical'); split.setAttribute('aria-controls', left.id);
+        split.setAttribute('aria-label', translate(key === 'sidebar' ? 'Resize files and outline' : 'Resize editor and preview'));
+        return { split, left, right, parent: split.parentElement, key };
     });
-});
+    const visible = entry => !entry.split.classList.contains('hidden') && window.getComputedStyle(entry.split).display !== 'none'
+        && window.getComputedStyle(entry.left).display !== 'none';
+    function current(entry) {
+        const parent = entry.parent.getBoundingClientRect(), chosen = preferredRatio(entry.split);
+        if (entry.key === 'sidebar') return parent.width > 0 ? sidebarSize(entry.split, parent.width) / parent.width : 0.5;
+        return Number.isFinite(chosen) ? chosen : parent.width > 0
+            ? (entry.split.getBoundingClientRect().left - parent.left) / parent.width : 0.5;
+    }
+    function apply(entry) {
+        const width = entry.parent.getBoundingClientRect().width, ratio = clamp(current(entry), width);
+        entry.split.setAttribute('aria-valuemin', String(Math.round(bounds(width) * 100)));
+        entry.split.setAttribute('aria-valuemax', String(Math.round((1 - bounds(width)) * 100)));
+        entry.split.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+        if (!visible(entry)) return;
+        const left = entry.key === 'sidebar' && !Number.isFinite(preferredRatio(entry.split))
+            ? `${sidebarSize(entry.split, width)}px` : `${ratio * 100}%`;
+        const right = `${(1 - ratio) * 100}%`;
+        entry.split.style.left = left; entry.right.style.left = left;
+        if (entry.key === 'sidebar') entry.left.style.width = left;
+        else entry.left.style.right = right;
+    }
+    function applyAll() { for (const entry of entries) apply(entry); resize(); }
+    function layout() {
+        const result = {};
+        for (const entry of entries) {
+            const value = preferredRatio(entry.split);
+            if (Number.isFinite(value)) result[entry.key] = value;
+        }
+        return result;
+    }
+    function choose(entry, value) {
+        entry.split.style.setProperty('--split-ratio', String(clamp(value, entry.parent.getBoundingClientRect().width)));
+        applyAll();
+    }
+    function finish(cancel = false) {
+        if (!drag) return;
+        const { entry, id, before, original, changed } = drag; drag = null;
+        surface.classList.remove('pane-resizing');
+        if (entry.split.hasPointerCapture(id)) entry.split.releasePointerCapture(id);
+        if (cancel) {
+            entry.split.style.setProperty('--split-ratio', String(Number.isFinite(before) ? before : original));
+            applyAll();
+            if (!Number.isFinite(before)) entry.split.style.removeProperty('--split-ratio');
+        } else if (changed && preferredRatio(entry.split) !== before) onChange(layout());
+    }
+    for (const entry of entries) {
+        const listen = (name, callback) => {
+            entry.split.addEventListener(name, callback);
+            cleanups.push(() => entry.split.removeEventListener(name, callback));
+        };
+        listen('pointerdown', event => {
+            if (drag || event.button !== 0 || event.isPrimary === false) return;
+            drag = { entry, id: event.pointerId, before: preferredRatio(entry.split), original: current(entry), changed: false };
+            entry.split.setPointerCapture(event.pointerId); surface.classList.add('pane-resizing'); event.preventDefault();
+        });
+        listen('pointermove', event => {
+            if (!drag || drag.entry !== entry || drag.id !== event.pointerId) return;
+            const parent = entry.parent.getBoundingClientRect();
+            if (parent.width > 0) { drag.changed = true; choose(entry, (event.clientX - parent.left) / parent.width); }
+            event.preventDefault();
+        });
+        listen('pointerup', event => { if (drag?.entry === entry && drag.id === event.pointerId) finish(); });
+        listen('pointercancel', event => { if (drag?.entry === entry && drag.id === event.pointerId) finish(true); });
+        listen('lostpointercapture', event => { if (drag?.entry === entry && drag.id === event.pointerId) finish(true); });
+        listen('keydown', event => {
+            const step = event.shiftKey ? 0.1 : 0.01;
+            const actual = clamp(current(entry), entry.parent.getBoundingClientRect().width);
+            const next = { ArrowLeft: actual - step, ArrowRight: actual + step, Home: 0, End: 1 }[event.key];
+            if (next === undefined) return;
+            event.preventDefault(); choose(entry, next); onChange(layout());
+        });
+    }
+    window.addEventListener('resize', applyAll);
+    const observer = window.ResizeObserver && new window.ResizeObserver(applyAll);
+    if (observer) for (const entry of entries) observer.observe(entry.parent);
+    applyAll();
+    return {
+        setLayout(values = {}) {
+            for (const entry of entries) {
+                const value = values[entry.key];
+                if (Number.isFinite(value) && value >= 0 && value <= 1) entry.split.style.setProperty('--split-ratio', String(value));
+            }
+            applyAll();
+        },
+        dispose() {
+            finish(true); for (const cleanup of cleanups) cleanup();
+            window.removeEventListener('resize', applyAll); if (observer) observer.disconnect();
+        }
+    };
+}
+
+module.exports = { initializeSplitters, sidebarSize };

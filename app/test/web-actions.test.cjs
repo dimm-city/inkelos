@@ -7,7 +7,8 @@ function fixture() {
     const contents = { mainFrame: {} };
     const win = { browserWindow: { webContents: { send: (...args) => messages.push(args) } },
         webExport: { template: '/library/My template' },
-        toggleBrowserPreview: async () => { exports.push('preview'); },
+        selectPreviewMode: async mode => { exports.push(['mode', mode]); },
+        openBrowserPreview: async () => { exports.push('browser'); },
         exportForWeb: () => exports.push('export') };
     let refreshes = 0;
     const windows = { focused: () => win, withWebContents: sender => sender === contents ? win : null,
@@ -36,17 +37,38 @@ test('only named actions from the registered main frame are accepted', async () 
     assert.deepEqual(f.exports, []); assert.deepEqual(f.messages, []);
 });
 test('preview action reuses the project operation and refreshes menu state', async () => {
-    const f = fixture(); await f.actions.fromRenderer(f.event, 'toggleBrowserPreview');
-    assert.deepEqual(f.exports, ['preview']); assert.equal(f.refreshes(), 1);
+    const f = fixture(); await f.actions.fromRenderer(f.event, 'openBrowserPreview');
+    assert.deepEqual(f.exports, ['browser']); assert.equal(f.refreshes(), 1);
 });
 test('preview failures retain the existing error dialog and refresh menu state', async () => {
-    const f = fixture(); f.win.toggleBrowserPreview = async () => { throw new Error('port unavailable'); };
-    await f.actions.toggleBrowserPreview();
+    const f = fixture(); f.win.openBrowserPreview = async () => { throw new Error('port unavailable'); };
+    await f.actions.openBrowserPreview();
     assert.deepEqual(f.errors, [['Browser preview failed', 'port unavailable']]);
     assert.equal(f.refreshes(), 1);
 });
 test('native actions without an open project do nothing', async () => {
     const f = fixture(); f.windows.focused = () => null;
-    f.actions.chooseWebTemplate(); f.actions.exportForWeb(); await f.actions.toggleBrowserPreview();
+    f.actions.chooseWebTemplate(); f.actions.exportForWeb(); await f.actions.openBrowserPreview();
     assert.deepEqual(f.messages, []); assert.deepEqual(f.exports, []); assert.equal(f.refreshes(), 0);
+});
+test('embedded mode and explicit browser actions use the requesting project and validate mode', async () => {
+    const f = fixture(); f.windows.focused = () => { throw new Error('must not use focus'); };
+    await f.actions.fromRenderer(f.event, 'selectPreviewMode', 'web');
+    await f.actions.fromRenderer(f.event, 'selectPreviewMode', 'debug');
+    await f.actions.fromRenderer(f.event, 'openBrowserPreview');
+    assert.deepEqual(f.exports, [['mode', 'web'], ['mode', 'debug'], 'browser']);
+    assert.equal(f.refreshes(), 3);
+    await assert.rejects(f.actions.fromRenderer(f.event, 'selectPreviewMode', 'file:///private'), /mode/i);
+    assert.equal(f.exports.length, 3);
+});
+test('embedded preview failures report the existing error and preserve controls', async () => {
+    const f = fixture(); f.win.selectPreviewMode = async () => { throw new Error('build failed'); };
+    await f.actions.fromRenderer(f.event, 'selectPreviewMode', 'web');
+    assert.deepEqual(f.errors, [['Browser preview failed', 'build failed']]);
+    assert.equal(f.refreshes(), 1);
+});
+test('obsolete preview toggle is not an exposed action', async () => {
+    const f = fixture();
+    await assert.rejects(f.actions.fromRenderer(f.event, 'toggleBrowserPreview'), /Unknown web action/);
+    assert.equal(f.actions.toggleBrowserPreview, undefined);
 });

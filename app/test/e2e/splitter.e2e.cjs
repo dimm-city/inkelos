@@ -1,0 +1,98 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const { _electron } = require('playwright-core');
+const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
+const story = 'VAR coins = 0\nA lantern glows.\n* [Enter]\n  ~ coins = 7\n  Coins: {coins}.\n  -> END\n';
+
+describe('accessible pane sizing in the real app', function() {
+    this.timeout(60000);
+    it('supports keyboard and captured pointer resize, retains Web state, and restores sizes after reopening', async function() {
+        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'inky-splitter-e2e-'));
+        let app, page;
+        const errors = [];
+        const launch = async () => {
+            const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+            app = await _electron.launch({
+                executablePath: path.resolve(process.env.INKY_EXECUTABLE || process.env.ELECTRON_EXECUTABLE || require('electron')),
+                args: [...(process.env.INKY_EXECUTABLE ? [] : [path.join(sourceRoot, 'app/main-process/main.js')]),
+                    ...(process.platform === 'linux' ? ['--ozone-platform=x11'] : []),
+                    '--disable-gpu', '--user-data-dir=' + path.join(root, 'profile')],
+                env, cwd: sourceRoot, chromiumSandbox: true
+            });
+            const initial = await app.firstWindow(); await initial.waitForFunction(() => document.querySelector('.cm-content'));
+            await app.evaluate(({ dialog, shell }) => {
+                dialog.showMessageBox = async () => ({ response: 0 }); shell.openExternal = async () => {};
+            });
+            const opened = app.waitForEvent('window');
+            await app.evaluate(({ dialog, Menu }, filename) => {
+                dialog.showOpenDialogSync = () => [filename];
+                const item = Menu.getApplicationMenu().items.find(item => item.label.replace('&', '') === 'File')
+                    .submenu.items.find(item => item.label === 'Open...');
+                setImmediate(() => item.click());
+            }, path.join(root, 'story.ink'));
+            page = await opened; page.on('pageerror', error => errors.push(error.message));
+            await page.waitForFunction(() => require('./inkProject.js').InkProject.currentProject?.ready);
+            await (await app.browserWindow(page)).evaluate(window => { window.setSize(1100, 760); window.focus(); });
+            if (!await page.locator('#file-nav-wrapper').isVisible()) await page.locator('.nav-toggle').click();
+            if (await page.locator('#knot-stitch-wrapper').isVisible()) await page.locator('.knot-toggle').click();
+            await page.locator('.sidebar').waitFor({ state: 'visible' });
+        };
+        const ratios = () => page.evaluate(() => {
+            const main = document.querySelector('#main').getBoundingClientRect();
+            const panes = document.querySelector('.twopane').getBoundingClientRect();
+            const split = document.querySelector('.twopane > .split').getBoundingClientRect();
+            return { sidebar: (panes.left - main.left) / main.width, editor: (split.left - panes.left) / panes.width };
+        });
+        try {
+            await fs.writeFile(path.join(root, 'story.ink'), story); await launch();
+            await page.getByRole('button', { name: 'Web', exact: true }).click();
+            const frame = page.frameLocator('#web-preview iframe');
+            await frame.getByText('Enter', { exact: true }).click();
+            await frame.getByText('Coins: 7.', { exact: true }).waitFor();
+            await frame.locator('body').evaluate(() => { window.splitterNonce = 123; });
+            const separator = page.getByRole('separator', { name: 'Resize editor and preview', exact: true });
+            await separator.focus(); await separator.press('ArrowRight');
+            assert.equal(await separator.getAttribute('aria-valuenow'), '51');
+            const side = page.getByRole('separator', { name: 'Resize files and outline', exact: true });
+            const handle = await side.boundingBox(), main = await page.locator('#main').boundingBox();
+            await page.mouse.move(handle.x + handle.width / 2, handle.y + 100);
+            await page.mouse.down(); await page.mouse.move(main.x + main.width * 0.25, handle.y + 100, { steps: 8 }); await page.mouse.up();
+            const prefs = path.join(await app.evaluate(({ app }) => app.getPath('userData')), 'view-settings.json');
+            assert(prefs.startsWith(root + path.sep), 'The test must use only its temporary profile');
+            await page.waitForFunction(prefs => {
+                try { const layout = JSON.parse(require('fs').readFileSync(prefs, 'utf8')).paneLayout;
+                    return Math.abs(layout.sidebar - 0.25) < 0.005 && Math.abs(layout.editor - 0.51) < 0.005;
+                } catch { return false; }
+            }, prefs);
+            const saved = JSON.parse(await fs.readFile(prefs, 'utf8')).paneLayout;
+            assert.equal(await frame.locator('body').evaluate(() => window.splitterNonce), 123);
+            await page.locator('.nav-toggle').click(); await page.locator('.sidebar').waitFor({ state: 'hidden' });
+            await side.waitFor({ state: 'hidden' });
+            await frame.getByText('Coins: 7.', { exact: true }).waitFor();
+            await page.locator('.nav-toggle').click(); await side.waitFor({ state: 'visible' });
+            await page.waitForFunction(() => {
+                const main = document.querySelector('#main').getBoundingClientRect(), split = document.querySelector('#main > .split').getBoundingClientRect();
+                return Math.abs((split.left - main.left) / main.width - 0.25) < 0.01;
+            });
+            await (await app.browserWindow(page)).evaluate(window => window.setSize(900, 730));
+            await frame.getByText('Coins: 7.', { exact: true }).waitFor();
+            assert.equal(await frame.locator('body').evaluate(() => window.splitterNonce), 123);
+            assert.deepEqual(JSON.parse(await fs.readFile(prefs, 'utf8')).paneLayout, saved);
+            if (process.env.INKY_TEST_ARTIFACTS) {
+                await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, { recursive: true });
+                await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'splitter-web-state.png') });
+            }
+            await app.close(); app = null; await launch();
+            await page.waitForFunction(() => {
+                const main = document.querySelector('#main').getBoundingClientRect(), panes = document.querySelector('.twopane').getBoundingClientRect();
+                return Math.abs((panes.left - main.left) / main.width - 0.25) < 0.01;
+            });
+            const restored = await ratios(); assert(Math.abs(restored.sidebar - saved.sidebar) < 0.01); assert(Math.abs(restored.editor - saved.editor) < 0.01);
+            assert.deepEqual(errors, []);
+        } finally {
+            if (app) await app.close(); await fs.rm(root, { recursive: true, force: true });
+        }
+    });
+});

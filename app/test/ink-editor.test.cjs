@@ -200,7 +200,17 @@ test('Windows and classic Mac line endings survive editing, includes, reload and
 
 test('InkFile loads BOM/CRLF source, tracks edits and saves inserted include lines without Ace', async () => {
     const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
-    const { InkFile } = require('../renderer/inkFile.js');
+    const vm = require('node:vm'), source = path.join(__dirname, '../renderer/inkFile.js');
+    const realRequire = require('node:module').createRequire(source);
+    const { saveSource } = require('../main-process/sourcePersistence.js');
+    const context = { exports: {}, console, setTimeout, clearTimeout, require(name) {
+        if (name === 'electron') return { ipcRenderer: { invoke: async (channel, request) => {
+            assert.equal(channel, 'save-source'); return saveSource(request);
+        } } };
+        return realRequire(name);
+    } };
+    vm.runInNewContext(fs.readFileSync(source, 'utf8'), context, { filename: source });
+    const { InkFile } = context.exports;
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inky-editor-file-'));
     const filename = path.join(root, 'story.ink');
     let file;
@@ -219,7 +229,7 @@ test('InkFile loads BOM/CRLF source, tracks edits and saves inserted include lin
         assert(file.hasUnsavedChanges); assert(file.compilerVersionDirty);
         assert(file.getValue().includes('INCLUDE next.ink\r\n'));
         assert(await new Promise(resolve => file.save(resolve)));
-        assert.equal(fs.readFileSync(filename, 'utf8'), file.getValue());
+        assert.equal(fs.readFileSync(filename, 'utf8'), '\uFEFF' + file.getValue());
         assert.equal(file.hasUnsavedChanges, false);
         fs.writeFileSync(filename, 'Updated on disk.\r\n');
         await new Promise((resolve, reject) => {

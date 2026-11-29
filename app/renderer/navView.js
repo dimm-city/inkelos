@@ -4,9 +4,9 @@ const _ = require("lodash");
 const i18n = require("./i18n.js");
 const InkFile = require("./inkFile.js").InkFile;
 const { range, toInteger } = require('lodash');
+const { sidebarSize } = require('./split.js');
 
 const slideAnimDuration = 200;
-var sidebarWidth = 200;
 
 var $sidebar = null;
 var $fileNavWrapper = null;
@@ -340,18 +340,22 @@ function showSidebar(columns) {
 }
 
 function animateSidebar(columns) {
+    if (columns > 0) $sidebarSplit[0].style.setProperty('--sidebar-columns', String(columns));
+    const width = columns > 0 ? sidebarSize($sidebarSplit[0], $sidebar[0].parentElement.getBoundingClientRect().width, columns) : 0;
     
     $sidebar.animate({
-        width: (columns * sidebarWidth)-1 // border
+        width: Math.max(0, width - 1) // border
     }, slideAnimDuration, () => {
-        if (columns == 0)
-            $sidebar.hide();    
+        if (columns == 0) {
+            $sidebar.hide();
+            $sidebarSplit.hide();
+        }
     });
     $twoPane.animate({
-        left: (columns * sidebarWidth)
+        left: width
     }, slideAnimDuration);
     $sidebarSplit.animate({
-        left:  (columns * sidebarWidth)
+        left: width
     }, slideAnimDuration);
 
     if (columns > 0) {
@@ -399,10 +403,6 @@ function toggle(id, buttonId){
     var $thisPanel = $(id);
 
     var columns =  2 - $(".nav-wrapper.hidden").length;
-    if (columns > 0 && !$sidebarSplit.is(':animated'))
-        sidebarWidth =  $sidebarSplit.position().left / columns; 
-
-    
 
     if ($thisPanel.hasClass("hidden")) {
         columns++;

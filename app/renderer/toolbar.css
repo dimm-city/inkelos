@@ -86,6 +86,9 @@ h1.title {
 #toolbar .button:hover {
   background: var(--ui-hover);
 }
+#toolbar .button[hidden] {
+  display: none;
+}
 #toolbar .button.selected, #toolbar .button[aria-pressed="true"] {
   background: var(--ui-selected);
   border-color: var(--ui-border);

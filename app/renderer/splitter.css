@@ -1,0 +1,26 @@
+.split {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  width: 1px;
+  inset: 0 auto 0 50%;
+  background: var(--ui-border);
+  z-index: 10;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.split.hidden { display: none; }
+.split::before {
+  content: "";
+  position: absolute;
+  inset: 0 -5px;
+}
+.split:focus-visible { outline: none; }
+.split:focus-visible::before {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+.window.pane-resizing,
+.window.pane-resizing * { cursor: col-resize !important; user-select: none !important; }
+.window.pane-resizing iframe { pointer-events: none; }

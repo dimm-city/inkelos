@@ -1,0 +1,75 @@
+#preview-pane {
+  position: absolute;
+  inset: 0 0 0 50%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+#preview-pane .preview-modes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space);
+  padding: 4px 8px;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-toolbar);
+  font: 12px system-ui, sans-serif;
+}
+#preview-pane .preview-modes button {
+  min-height: var(--ui-control-height);
+  padding: 4px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font: inherit;
+}
+#preview-pane .preview-modes button[aria-pressed="true"] {
+  background: var(--ui-selected);
+}
+#preview-pane .preview-modes button:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+}
+#preview-pane .preview-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+#preview-pane #player {
+  inset: 0;
+}
+#preview-pane [hidden] {
+  display: none;
+}
+#web-preview {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+#web-preview .preview-status {
+  margin: 0;
+  padding: 6px 8px;
+  flex: 0 0 auto;
+  max-height: 35%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font: 12px/1.4 system-ui, sans-serif;
+  color: var(--ui-muted);
+  border-bottom: 1px solid var(--ui-border);
+}
+#web-preview .preview-status[data-state="error"] {
+  color: var(--ui-error);
+}
+#web-preview iframe {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: white;
+}

@@ -214,12 +214,10 @@ function refresh() {
                     click: callbacks.chooseWebTemplate
                 },
                 {
-                    label: i18n._('Live browser preview'),
+                    label: i18n._('Open preview in browser'),
                     id: 'live-browser-preview',
-                    type: 'checkbox',
-                    checked: !!(projectWindow && projectWindow.browserPreview),
                     enabled: callbacks.isFocusedWindow && !(projectWindow && projectWindow.stoppingPreview),
-                    click: callbacks.toggleBrowserPreview
+                    click: callbacks.openBrowserPreview
                 },
                 {
                     label: i18n._('Export for web...'),

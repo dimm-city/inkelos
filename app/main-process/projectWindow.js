@@ -65,6 +65,7 @@ function ProjectWindow(filePath) {
     this.settings = {};
     this.webExport = {};
     this.browserPreview = null;
+    this.previewMode = 'debug';
 
     // Existing project at specific path
     if( filePath ) {
@@ -108,6 +109,7 @@ function ProjectWindow(filePath) {
         this.zoom(settings.zoom);
         this.browserWindow.webContents.send('set-animation-enabled', settings.animationEnabled);
         this.browserWindow.webContents.send('set-autocomplete-disabled', !!settings.autoCompleteDisabled);
+        this.browserWindow.webContents.send('pane-layout', settings.paneLayout || {});
         this.refreshWebState();
     });
 
@@ -138,7 +140,12 @@ ProjectWindow.prototype.refreshWebState = function() {
     this.browserWindow.webContents.send('web-state', {
         templateName: this.webExport.template ? path.basename(this.webExport.template) : i18n._('Classic (built-in)'),
         directory: this.webExport.directory || null,
-        previewEnabled: !!this.browserPreview
+        previewEnabled: !!this.browserPreview,
+        previewMode: this.previewMode || 'debug',
+        previewUrl: this.browserPreview?.build ? this.browserPreview.url : null,
+        previewStatus: this.browserPreview?.error ? 'error' : (this.browserPreview?.status || (this.browserPreview ? 'waiting' : 'off')),
+        previewError: this.browserPreview?.error || null,
+        templateRestarted: !!this.browserPreview?.templateRestarted
     });
 }
 
@@ -165,9 +172,25 @@ ProjectWindow.prototype.selectWebTemplate = async function(directory) {
     if( this.browserPreview ) this.browserWindow.webContents.send('browser-preview-template', this.webExport.template);
 }
 
-ProjectWindow.prototype.toggleBrowserPreview = async function() {
+ProjectWindow.prototype.selectPreviewMode = async function(mode) {
+    if (!['debug', 'web'].includes(mode)) throw new Error('Unknown preview mode.');
+    this.previewMode = mode;
+    if (mode === 'web') await this.startBrowserPreview();
+    this.refreshWebState();
+    events.onProjectSettingsChanged(this.settings);
+}
+
+ProjectWindow.prototype.openBrowserPreview = async function() {
+    await this.startBrowserPreview();
+    const preview = this.browserPreview;
+    if (!preview) return;
+    if (preview.build) await electron.shell.openExternal(preview.url);
+    else preview.openRequested = true;
+}
+
+ProjectWindow.prototype.startBrowserPreview = async function() {
     if( this.stoppingPreview ) await this.stoppingPreview.finished;
-    if( this.browserPreview ) { await this.stopBrowserPreview(); return; }
+    if( this.browserPreview ) return;
     const preview = new BrowserPreview();
     this.browserPreview = preview;
     this.refreshWebState();
@@ -230,6 +253,7 @@ ProjectWindow.prototype.openExportedGame = async function() {
 }
 
 ProjectWindow.prototype.tryClose = function() {
+    if (this.browserWindow.webContents.isCrashed()) return this.finalClose();
     this.browserWindow.webContents.send('project-tryClose');
 }
 
@@ -408,6 +432,18 @@ ProjectWindow.addOrChangeViewSetting = function(name, data){
     }
 }
 
+ipc.handle('set-pane-layout', (event, layout) => {
+    const win = ProjectWindow.withWebContents(event.sender);
+    if (!win || !event.senderFrame || event.senderFrame !== event.sender.mainFrame) {
+        throw new Error('Pane settings must originate from a project main frame.');
+    }
+    if (!layout || !Object.keys(layout).length || Object.entries(layout).some(([key, ratio]) =>
+        !['sidebar', 'editor'].includes(key) || !Number.isFinite(ratio) || ratio <= 0 || ratio >= 1)) {
+        throw new Error('Invalid pane layout.');
+    }
+    ProjectWindow.addOrChangeViewSetting('paneLayout', layout);
+});
+
 
 ipc.on("main-file-saved", (event, absFilePath) => {
     if( !absFilePath ) return;
@@ -423,36 +459,57 @@ ipc.on("main-file-saved", (event, absFilePath) => {
     win.refreshProjectSettings(absFilePath);
 });
 
-ipc.handle('browser-preview-publish', async (event, root, revision, content, template) => {
+function previewWindowForEvent(event) {
     const win = ProjectWindow.withWebContents(event.sender);
+    return win && event.senderFrame && event.senderFrame === event.sender.mainFrame ? win : null;
+}
+
+ipc.handle('browser-preview-publish', async (event, root, revision, content, template) => {
+    const win = previewWindowForEvent(event);
+    if (!win) throw new Error('Preview requests must originate from the project main frame.');
     const preview = win && win.browserPreview;
     if( !preview || preview.root !== root ) return;
     if( !Number.isSafeInteger(revision) || revision < 1 ) throw new Error('Invalid preview revision.');
-    if( await preview.publish(revision, content, template) && !preview.opened ) {
-        preview.opened = true;
-        try { await electron.shell.openExternal(preview.url); }
-        catch(error) { preview.opened = false; throw error; }
+    const previousTemplate = preview.build?.template;
+    const hadBuild = !!preview.build;
+    if( await preview.publish(revision, content, template) ) {
+        if (win.browserPreview !== preview) return;
+        preview.status = 'ready';
+        preview.templateRestarted = hadBuild && previousTemplate !== template;
+        win.refreshWebState();
+        if (preview.openRequested) {
+            preview.openRequested = false;
+            // Browser launch is separate from publication: its failure must not
+            // make the renderer delete the successfully published export.
+            try { await electron.shell.openExternal(preview.url); }
+            catch (error) { dialog.showErrorBox(i18n._('Could not open browser'), error.message); }
+        }
     }
 });
 
 ipc.on('browser-preview-error', (event, root, message) => {
-    const win = ProjectWindow.withWebContents(event.sender);
+    const win = previewWindowForEvent(event);
     const preview = win && win.browserPreview;
     if( !preview || preview.root !== root ) return;
     preview.fail(message);
-    if( !preview.opened && !preview.reportedError ) {
-        preview.reportedError = true;
-        dialog.showErrorBox(i18n._('Browser preview not ready'), message + '\n' + i18n._('Fix the problem and save again to update the preview.'));
-    }
+    win.refreshWebState();
+});
+
+ipc.on('browser-preview-status', (event, root, status) => {
+    const win = previewWindowForEvent(event), preview = win?.browserPreview;
+    if (!preview || preview.root !== root || !['waiting', 'building'].includes(status)) return;
+    preview.status = status;
+    preview.error = null;
+    win.refreshWebState();
 });
 
 ipc.on('browser-preview-stopped', (event, root) => {
-    const win = ProjectWindow.withWebContents(event.sender);
+    const win = previewWindowForEvent(event);
     if( win && win.stoppingPreview?.root === root ) win.stoppingPreview.stopped();
 });
 
 ipc.on('browser-preview-cancel', event => {
-    const win = ProjectWindow.withWebContents(event.sender);
+    const win = previewWindowForEvent(event);
     if( win ) win.stopBrowserPreview().catch(error => console.error('Preview cleanup failed:', error));
 });
 

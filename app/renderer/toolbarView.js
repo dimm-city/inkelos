@@ -12,7 +12,7 @@ const actions = {
     'nav-back': () => events.navigateBack(), 'nav-forward': () => events.navigateForward(),
     'step-back': () => events.stepBack(), rewind: () => events.rewind(),
     'web-template': () => events.chooseWebTemplate(),
-    'browser-preview': () => events.toggleBrowserPreview(), 'web-export': () => events.exportForWeb()
+    'browser-preview': () => events.openBrowserPreview(), 'web-export': () => events.exportForWeb()
 };
 for (const [name, action] of Object.entries(actions)) toolbar.querySelector('.' + name).addEventListener('click', action);
 
@@ -40,11 +40,18 @@ exports.ToolbarView = {
         toolbar.querySelector('.busySpinner').style.display = busy ? 'block' : 'none';
         renderCompileStatus();
     },
-    setWebState({ templateName = 'Classic', previewEnabled = false, directory = null } = {}) {
+    setPreviewMode(mode) {
+        const isWeb = mode === 'web';
+        toolbar.querySelector('.step-back').hidden = isWeb;
+        const restart = toolbar.querySelector('.rewind');
+        restart.textContent = i18n._(isWeb ? 'Reload preview' : 'Restart');
+        restart.title = i18n._(isWeb ? 'Reload the Web game; saved games are retained' : 'Restart story');
+    },
+    setWebState({ templateName = 'Classic', previewMode = 'debug', directory = null } = {}) {
         toolbar.querySelector('#web-status summary').textContent =
-            i18n._('Template') + ': ' + templateName + ' · ' + i18n._(previewEnabled ? 'Live preview on' : 'Live preview off');
+            i18n._('Template') + ': ' + templateName;
         toolbar.querySelector('.web-location').textContent = i18n._('Export') + ': ' + (directory || i18n._('Choose a folder when exporting.'));
-        toolbar.querySelector('.browser-preview').setAttribute('aria-pressed', String(previewEnabled));
+        exports.ToolbarView.setPreviewMode(previewMode);
     }
 };
 

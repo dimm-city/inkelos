@@ -9,14 +9,20 @@ const {Inklecate} = require("./inklecate.js");
 const { fstat } = require('original-fs');
 const { createWebActions } = require('./webActions.js');
 const { registerWebExportHandlers } = require('./webExporter.js');
+const { registerSourcePersistenceHandlers } = require('./sourcePersistence.js');
+const { registerRecoveryHandlers } = require('./sourceRecovery.js');
 
 const webActions = createWebActions({
     windows: ProjectWindow, app, dialog,
     refreshMenus: () => AppMenus.refresh(), translate: text => i18n._(text)
 });
-ipcMain.handle('web-action', (event, action) => webActions.fromRenderer(event, action));
+ipcMain.handle('web-action', (event, action, value) => webActions.fromRenderer(event, action, value));
 registerWebExportHandlers(ipcMain, {
     windows: ProjectWindow, compiler: Inklecate, translate: text => i18n._(text)
+});
+registerSourcePersistenceHandlers(ipcMain, { windows: ProjectWindow, dialog });
+registerRecoveryHandlers(ipcMain, {
+    windows: ProjectWindow, directory: require('path').join(app.getPath('userData'), 'recovery')
 });
 
 
@@ -175,9 +181,7 @@ app.on('ready', function () {
             if( inkJSNeedsUpdating() ) return;
             webActions.exportForWeb();
         },
-        toggleBrowserPreview: async () => {
-            await webActions.toggleBrowserPreview();
-        },
+        openBrowserPreview: () => webActions.openBrowserPreview(),
         openExportedGame: () => {
             const win = ProjectWindow.focused();
             if( win ) win.openExportedGame();
@@ -196,7 +200,10 @@ app.on('ready', function () {
         gotoAnything: (item, focusedWindow) => {
             focusedWindow.webContents.send("goto-anything");
         },
-        addWatchExpression: (item, focusedWindow) => {
+        addWatchExpression: async (item, focusedWindow) => {
+            const win = ProjectWindow.withWebContents(focusedWindow?.webContents);
+            if (!win) return;
+            await win.selectPreviewMode('debug');
             focusedWindow.webContents.send("add-watch-expression");
         },
         showDocs: () => {

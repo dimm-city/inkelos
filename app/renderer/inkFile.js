@@ -3,7 +3,6 @@ const fs = require("fs");
 const assert = require("assert");
 
 const {ipcRenderer} = require("electron")
-const mkdirp = require('mkdirp');
 
 const InkFileSymbols = require("./inkFileSymbols.js").InkFileSymbols;
 
@@ -20,6 +19,10 @@ function InkFile(anyPath, mainInkFile, isBrandNew, inkMode, events) {
     
     this.id = fileIdCounter++;
     this.disposed = false;
+    this.loadGeneration = 0;
+    this.saveState = isBrandNew ? "dirty" : "saved";
+    this.saveError = null;
+    this.externalConflict = null;
     this.inkMode = inkMode;
 
     // Default filename if creating a new file, and passed null to constructor
@@ -98,6 +101,8 @@ function InkFile(anyPath, mainInkFile, isBrandNew, inkMode, events) {
     
     this.stopObservingDocument = this.document.onChange(() => {
         this.hasUnsavedChanges = true;
+        if (this.saveState !== "saving" && !this.externalConflict) this.saveState = "dirty";
+        this.notifyPersistence();
         this.compilerVersionDirty = true;
         
         if( !this.justLoadedContent ) 
@@ -150,53 +155,78 @@ InkFile.prototype.getLine = function(row) {
     return this.document.getLine(row);
 }
 
+InkFile.prototype.notifyPersistence = function() {
+    if (this.events.persistenceChanged) this.events.persistenceChanged();
+}
+
 InkFile.prototype.save = function(afterSaveCallback) {
-
-    assert(this.isMain() || this.mainInkFile.projectDir, "Main ink file must be saved before we can save include files.");
-
-    // Need to show save path dialog?
-    if( !this.absolutePath() ) {
-        ipcRenderer.invoke("showSaveDialog", { filters: [
-            { name: 'Ink files', extensions: ['ink'] },
-            { name: 'Text files', extensions: ['txt'] }
-        ]}).then((result) => {
-            console.log(result);
-            let savedPath = result.filePath;
-            if( savedPath ) {
-
-                // If we're showing a save dialog, assume we're in the main ink file
-                assert(this.isMain());
-                this.relPath = path.basename(savedPath);
-                this.projectDir = path.dirname(savedPath);
-
-                // Loop back round for a quick save now we have the path
-                this.save(afterSaveCallback);
-            } else {
-                if( afterSaveCallback )
-                    afterSaveCallback(false);
+    const operation = async () => {
+        if (this.disposed) return false;
+        const content = this.getValue();
+        this.saveState = 'saving'; this.saveError = null; this.notifyPersistence();
+        let result;
+        try {
+            result = await ipcRenderer.invoke('save-source', {
+                projectPath: (this.isMain() ? this : this.mainInkFile).absolutePath(),
+                path: this.pendingSavePath || this.absolutePath(), content, expectedDiskContent: this.diskContent
+            });
+        } catch (error) { result = { status: 'failed', message: error.message }; }
+        if (this.disposed) return false;
+        if (!this.absolutePath() && result.path) this.pendingSavePath = result.path;
+        if (result.status === 'saved') {
+            if (!this.absolutePath()) {
+                this.relPath = path.basename(result.path); this.projectDir = path.dirname(result.path);
             }
-        });
-    }
+            this.pendingSavePath = null;
+            this.diskContent = content;
+            this.hasUnsavedChanges = this.getValue() !== content;
+            this.externalConflict = null; this.saveError = null;
+            this.saveState = this.hasUnsavedChanges ? 'dirty' : 'saved';
+        } else if (result.status === 'conflict') {
+            this.externalConflict = { content: result.diskContent, deleted: result.diskContent === null };
+            this.saveState = 'conflict'; this.saveError = result.message;
+        } else {
+            this.saveState = result.status === 'canceled' ? 'dirty' : 'failed';
+            this.saveError = result.status === 'canceled' ? null : result.message;
+        }
+        this.notifyPersistence();
+        return result.status === 'saved';
+    };
+    const promise = this.savingPromise ? this.savingPromise.then(operation) : operation();
+    this.savingPromise = promise;
+    promise.finally(() => { if (this.savingPromise === promise) this.savingPromise = null; });
+    if (afterSaveCallback) promise.then(afterSaveCallback);
+    return promise;
+}
 
-    // Quick save to existing path
-    else {
-        var fileContent = this.document.getValue() || "";
-        
-        // Ensure that the enclosing folder exists beforehand
-        var fileAbsPath = this.absolutePath();
-        var fileDirectory = path.dirname(fileAbsPath);
-        mkdirp.sync(fileDirectory);
+InkFile.prototype.keepLocalChanges = function() {
+    if (!this.externalConflict) return;
+    this.diskContent = this.externalConflict.content;
+    this.externalConflict = null; this.saveError = null;
+    this.hasUnsavedChanges = true; this.saveState = 'dirty'; this.notifyPersistence();
+}
 
-        fs.writeFile(fileAbsPath, fileContent, "utf8", (err) => {
-            if( err ) 
-                afterSaveCallback(false);
-            else {
-                this.diskContent = fileContent;
-                this.hasUnsavedChanges = this.getValue() !== fileContent;
-                afterSaveCallback(true);
-            }
-        })
+InkFile.prototype.reconcileDisk = async function() {
+    if (!this.pendingSavePath && !this.absolutePath()) return;
+    const generation = ++this.loadGeneration;
+    const content = await fs.promises.readFile(this.pendingSavePath || this.absolutePath(), 'utf8').then(value => value.replace(/^\uFEFF/, ''), error => {
+        if (error.code === 'ENOENT') return null;
+        this.saveError = error.message; this.saveState = 'failed'; this.notifyPersistence(); return undefined;
+    });
+    if (this.disposed || generation !== this.loadGeneration || content === undefined) return;
+    if (content === this.diskContent) return;
+    if (content === this.getValue()) {
+        this.diskContent = content; this.hasUnsavedChanges = false; this.externalConflict = null; this.saveState = 'saved';
+    } else if (this.hasUnsavedChanges || this.saveState === 'saving' || content === null) {
+        this.hasUnsavedChanges = true;
+        this.externalConflict = { content, deleted: content === null }; this.saveState = 'conflict';
+    } else {
+        this.diskContent = content; this.justLoadedContent = true;
+        this.document.setValue(content, true); this.justLoadedContent = false;
+        this.hasUnsavedChanges = false; this.saveState = 'saved'; this.symbols.parse();
+        this.events.fileChanged(); if (this.events.diskLoaded) this.events.diskLoaded();
     }
+    this.notifyPersistence();
 }
 
 InkFile.prototype.tryLoadFromDisk = function(loadCallback) {
@@ -210,15 +240,17 @@ InkFile.prototype.tryLoadFromDisk = function(loadCallback) {
         return;
     }
 
+    const generation = ++this.loadGeneration;
+    const bufferBeforeRead = this.getValue();
     fs.stat(absPath, (err, stats) => {
-        if (this.disposed) return;
+        if (this.disposed || generation !== this.loadGeneration) return;
         if( err || !stats.isFile() ) { 
             loadCallback(err ? err.message : "ink file not found");
             return;
         }
 
         fs.readFile(absPath, 'utf8', (err, data) => {
-            if (this.disposed) return;
+            if (this.disposed || generation !== this.loadGeneration) return;
             if( err ) {
                 console.error("Failed to load include at: "+absPath);
                 loadCallback(err.message);
@@ -228,6 +260,12 @@ InkFile.prototype.tryLoadFromDisk = function(loadCallback) {
             // Strip any BOM
             // https://en.wikipedia.org/wiki/Byte_order_mark
             data = data.replace(/^\uFEFF/, '');
+            if (this.hasUnsavedChanges && this.getValue() !== bufferBeforeRead) {
+                loadCallback(null);
+                this.isLoading = false; this.hasUnsavedChanges = true;
+                this.externalConflict = { content: data, deleted: false }; this.saveState = 'conflict';
+                this.notifyPersistence(); return;
+            }
             this.diskContent = data;
 
             if( !this.isLoading && data === this.getValue() ) { loadCallback(null); return; }
@@ -244,6 +282,7 @@ InkFile.prototype.tryLoadFromDisk = function(loadCallback) {
 
             this.document.setValue(data, true);
             this.hasUnsavedChanges = false;
+            this.saveState = "saved"; this.notifyPersistence();
             this.events.fileChanged();
 
             // Force immediate symbol re-parse (rather than the lazy scheduling)

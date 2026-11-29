@@ -90,7 +90,8 @@ test('web controls receive active template, export directory and preview state a
     win.webExport = { template: path.join('templates', 'A <template>'), directory: '/exports/game' };
     win.browserPreview = {};
     win.refreshWebState();
-    assert.deepEqual(structuredClone(messages), [['web-state', { templateName: 'A <template>', directory: '/exports/game', previewEnabled: true }]]);
+    assert.deepEqual(structuredClone(messages), [['web-state', { templateName: 'A <template>', directory: '/exports/game', previewEnabled: true,
+        previewMode: 'debug', previewUrl: null, previewStatus: 'waiting', previewError: null, templateRestarted: false }]]);
     win.browserWindow.isDestroyed = () => true;
     win.refreshWebState();
     assert.equal(messages.length, 1);
@@ -104,7 +105,8 @@ test('web controls follow template selection and restored project preferences', 
     fs.writeFileSync(settings, JSON.stringify({ webExport: { template: null, directory: 'web' } }));
     win.refreshProjectSettings(win.mainInkAbsPath);
     assert.deepEqual(structuredClone(messages.filter(message => message[0] === 'web-state').at(-1)?.[1]), {
-        templateName: 'Classic (built-in)', directory: path.join(path.dirname(settings), 'web'), previewEnabled: false
+        templateName: 'Classic (built-in)', directory: path.join(path.dirname(settings), 'web'), previewEnabled: false,
+        previewMode: 'debug', previewUrl: null, previewStatus: 'off', previewError: null, templateRestarted: false
     });
 });
 
@@ -114,4 +116,20 @@ test('an unsaved story still updates web controls when selecting a template', as
     win.browserWindow.webContents.send = (...args) => messages.push(args);
     await win.selectWebTemplate(template);
     assert.equal(messages.filter(message => message[0] === 'web-state').at(-1)?.[1].templateName, 'template');
+});
+test('closing a crashed renderer uses final cleanup instead of sending an unanswered close request', async () => {
+    const { win } = fixture(), sent = []; let closes = 0;
+    win.browserWindow.webContents.isCrashed = () => true;
+    win.browserWindow.webContents.send = (...args) => sent.push(args);
+    win.finalClose = async () => { closes++; };
+    await win.tryClose();
+    assert.equal(closes, 1); assert.deepEqual(sent, []);
+});
+test('closing a healthy renderer still asks the project about unsaved work', async () => {
+    const { win } = fixture(), sent = []; let closes = 0;
+    win.browserWindow.webContents.isCrashed = () => false;
+    win.browserWindow.webContents.send = (...args) => sent.push(args);
+    win.finalClose = async () => { closes++; };
+    await win.tryClose();
+    assert.equal(closes, 0); assert.deepEqual(sent, [['project-tryClose']]);
 });

@@ -117,12 +117,16 @@ describe('packaged and development author workflows', function() {
             setImmediate(() => item.click());
         }, path.join(projectDir, 'story.ink'));
         page = await opened;
-        await page.waitForFunction(() => {
+        await page.waitForFunction(filename => {
             const project = require('./inkProject.js').InkProject.currentProject;
-            return project?.ready && project.files.length === 2;
-        });
+            return project?.ready && project.mainInk.absolutePath() === filename && project.files.length === 2 &&
+                project.files.every(file => !file.isLoading);
+        }, path.join(projectDir, 'story.ink'));
         await (await app.browserWindow(page)).evaluate(window => window.focus());
         await paintedText(page, 'A lantern glows.');
+        if (await page.locator('#compile-status').count()) {
+            await page.waitForFunction(() => document.querySelector('#compile-status').textContent === 'Ready');
+        }
         context = await browser.newContext(); web = await context.newPage();
     });
 
@@ -131,6 +135,16 @@ describe('packaged and development author workflows', function() {
             await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, { recursive: true });
             await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS,
                 this.currentTest.title.replace(/[^a-z0-9]+/gi, '-') + '.png'), fullPage: true });
+            const details = await page.evaluate(() => {
+                const project = require('./inkProject.js').InkProject.currentProject;
+                return { status: document.querySelector('#author-status')?.textContent,
+                    position: require('./editorView.js').EditorView.getCurrentCursorPos(),
+                    scroll: document.querySelector('#editor .cm-scroller')?.scrollTop,
+                    files: project?.files.map(file => ({ path: file.relativePath(), loading: file.isLoading,
+                        dirty: file.hasUnsavedChanges, conflict: file.externalConflict, text: file.getValue().slice(0, 1000) })) };
+            }).catch(error => ({ error: error.message }));
+            await fs.writeFile(path.join(process.env.INKY_TEST_ARTIFACTS,
+                this.currentTest.title.replace(/[^a-z0-9]+/gi, '-') + '.json'), JSON.stringify(details, null, 2));
         }
         if (context) await context.close();
         await cleanClose(page); page = null;
