@@ -5,20 +5,10 @@
     background-color: #282828;
 }
 
-.window.dark #toolbar {
-    background-color: #131313;
-    border-bottom: #131313;
-}
-
 .window.dark #main .sidebar,
 .window.dark #main .sidebar .footer {
     background-color: #181818;
 }
-
-.window.dark h1.title {
-    color: white;
-}
-
 
 .window.dark #main .sidebar .filename,
 .window.dark #main .sidebar .footer .add-include-button,
@@ -38,14 +28,6 @@
     color: #7b7b7b;
 }
 
-.window.dark #toolbar .button:hover .icon {
-    color: #999;
-}
-
-.window.dark #toolbar .button.selected .icon {
-    color: #CCC;
-}
-
 /* e.g. filename input */
 .window.dark #main .sidebar .footer input {
     background: #333;
@@ -54,10 +36,6 @@
 }
 
 .window.dark #main .sidebar .footer .checkbox {
-    color: #888;
-}
-
-.window.dark #toolbar div.issuesSummary .issueCount {
     color: #888;
 }
 

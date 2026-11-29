@@ -1,6 +1,5 @@
 .window.contrast #main,
 .window.contrast #editor,
-.window.contrast #toolbar,
 .window.contrast #editor .cm-gutters,
 .window.contrast .split {
     background-color: #222;
@@ -10,11 +9,6 @@
 .window.contrast #main .sidebar .footer {
     background-color: #282828;
 }
-
-.window.contrast h1.title {
-    color: white;
-}
-
 
 .window.contrast #main .sidebar .filename,
 .window.contrast #main .sidebar .footer .add-include-button,
@@ -34,14 +28,6 @@
     color: #7b7b7b;
 }
 
-.window.contrast #toolbar .button:hover .icon {
-    color: #999;
-}
-
-.window.contrast #toolbar .button.selected .icon {
-    color: #CCC;
-}
-
 /* e.g. filename input */
 .window.contrast #main .sidebar .footer input {
     background: #333;
@@ -54,14 +40,6 @@
 }
 
 
-
-.window.contrast #toolbar {
-    border-bottom: 1px solid #333;
-}
-
-.window.contrast #toolbar div.issuesSummary .issueCount {
-    color: #888;
-}
 
 .window.contrast #main .sidebar .footer {
     border-top: 1px solid #555;

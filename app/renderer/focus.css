@@ -1,6 +1,5 @@
 .window.focus #main,
 .window.focus #editor,
-.window.focus #toolbar,
 .window.focus #editor .cm-gutters,
 .window.focus .split {
     background-color: #181818;
@@ -10,11 +9,6 @@
 .window.focus #main .sidebar .footer {
     background-color: #222;
 }
-
-.window.focus h1.title {
-    color: white;
-}
-
 
 .window.focus #main .sidebar .filename,
 .window.focus #main .sidebar .footer .add-include-button,
@@ -34,14 +28,6 @@
     color: #7b7b7b;
 }
 
-.window.focus #toolbar .button:hover .icon {
-    color: #999;
-}
-
-.window.focus #toolbar .button.selected .icon {
-    color: #CCC;
-}
-
 /* e.g. filename input */
 .window.focus #main .sidebar .footer input {
     background: #333;
@@ -54,14 +40,6 @@
 }
 
 
-
-.window.focus #toolbar {
-    border-bottom: 1px solid #222;
-}
-
-.window.focus #toolbar div.issuesSummary .issueCount {
-    color: #888;
-}
 
 .window.focus #main .sidebar .footer {
     border-top: 1px solid #555;

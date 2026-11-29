@@ -1,0 +1,65 @@
+#web-template-chooser {
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  width: 520px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  color-scheme: var(--ui-color-scheme);
+}
+#web-template-chooser::backdrop {
+  background: #0006;
+}
+#web-template-chooser h2 {
+  margin: 0;
+  font-size: 20px;
+}
+#web-template-chooser fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+#web-template-list {
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px;
+  font: inherit;
+  color: inherit;
+  background: inherit;
+  border: 1px solid var(--ui-border);
+}
+#web-template-list option {
+  padding: 6px;
+}
+#web-template-location {
+  min-height: 2.8em;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#web-template-chooser .template-actions,
+#web-template-chooser .template-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#web-template-chooser .template-footer {
+  justify-content: flex-end;
+}
+#web-template-chooser .template-help {
+  font-size: 12px;
+}
+#web-template-error {
+  color: var(--ui-error);
+  overflow-wrap: anywhere;
+}
+#web-template-chooser :focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+#web-template-chooser button:disabled {
+  opacity: .5;
+}

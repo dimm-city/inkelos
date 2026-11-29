@@ -83,3 +83,35 @@ test('choosing an invalid template leaves the selected template and settings unt
     assert.equal(win.webExport.template, template);
     assert.equal(fs.readFileSync(settings, 'utf8'), original);
 });
+
+test('web controls receive active template, export directory and preview state as plain data', () => {
+    const { win } = fixture(), messages = [];
+    win.browserWindow.webContents.send = (...args) => messages.push(args);
+    win.webExport = { template: path.join('templates', 'A <template>'), directory: '/exports/game' };
+    win.browserPreview = {};
+    win.refreshWebState();
+    assert.deepEqual(structuredClone(messages), [['web-state', { templateName: 'A <template>', directory: '/exports/game', previewEnabled: true }]]);
+    win.browserWindow.isDestroyed = () => true;
+    win.refreshWebState();
+    assert.equal(messages.length, 1);
+});
+
+test('web controls follow template selection and restored project preferences', async () => {
+    const { win, template, settings } = fixture(), messages = [];
+    win.browserWindow.webContents.send = (...args) => messages.push(args);
+    await win.selectWebTemplate(template);
+    assert.equal(messages.filter(message => message[0] === 'web-state').at(-1)?.[1].templateName, 'template');
+    fs.writeFileSync(settings, JSON.stringify({ webExport: { template: null, directory: 'web' } }));
+    win.refreshProjectSettings(win.mainInkAbsPath);
+    assert.deepEqual(structuredClone(messages.filter(message => message[0] === 'web-state').at(-1)?.[1]), {
+        templateName: 'Classic (built-in)', directory: path.join(path.dirname(settings), 'web'), previewEnabled: false
+    });
+});
+
+test('an unsaved story still updates web controls when selecting a template', async () => {
+    const { win, template } = fixture(), messages = [];
+    win.mainInkAbsPath = null;
+    win.browserWindow.webContents.send = (...args) => messages.push(args);
+    await win.selectWebTemplate(template);
+    assert.equal(messages.filter(message => message[0] === 'web-state').at(-1)?.[1].templateName, 'template');
+});

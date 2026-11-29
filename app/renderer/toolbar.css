@@ -1,0 +1,197 @@
+h1.title {
+  position: absolute;
+  top: 2px;
+  left: 70px;
+  right: 70px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  font: 13px system-ui, sans-serif;
+  text-align: center;
+  color: var(--ui-text);
+  z-index: 100;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.win32 h1.title, .linux h1.title {
+  display: none;
+}
+#toolbar {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: var(--ui-toolbar-height);
+  box-sizing: border-box;
+  padding: calc(var(--ui-titlebar-height) + 4px) 8px 4px;
+  display: grid;
+  grid-template-columns: auto minmax(120px, 1fr) auto;
+  grid-template-rows: 32px 20px;
+  gap: 3px 12px;
+  background: var(--ui-toolbar);
+  border-bottom: 1px solid var(--ui-border);
+  color: var(--ui-text);
+  z-index: 50;
+  user-select: none;
+  -webkit-app-region: drag;
+  font: 12px system-ui, sans-serif;
+}
+#toolbar .story-toolbar__navigation, #toolbar .story-toolbar__checks, #toolbar .story-toolbar__actions,
+#toolbar .story-toolbar__web, #toolbar .story-toolbar__play, #toolbar .story-toolbar__compile {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space);
+  min-width: 0;
+}
+#toolbar .story-toolbar__navigation {
+  grid-column: 1;
+  grid-row: 1;
+}
+#toolbar .story-toolbar__checks {
+  grid-column: 2;
+  grid-row: 1;
+  justify-content: center;
+}
+#toolbar .story-toolbar__actions {
+  grid-column: 3;
+  grid-row: 1;
+  gap: 12px;
+  justify-content: end;
+}
+#toolbar .button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space);
+  box-sizing: border-box;
+  min-height: var(--ui-control-height);
+  min-width: var(--ui-control-height);
+  width: auto;
+  height: auto;
+  padding: 4px 7px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius);
+  font: inherit;
+  line-height: 20px;
+  color: var(--ui-text);
+  background: transparent;
+  white-space: nowrap;
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+#toolbar .button:hover {
+  background: var(--ui-hover);
+}
+#toolbar .button.selected, #toolbar .button[aria-pressed="true"] {
+  background: var(--ui-selected);
+  border-color: var(--ui-border);
+}
+#toolbar .button:focus-visible, #web-status summary:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+}
+#toolbar .button .icon {
+  font-size: 15px;
+  color: inherit;
+}
+#toolbar .problem-count {
+  font-variant-numeric: tabular-nums;
+}
+#toolbar .busySpinner {
+  width: 14px;
+  height: 14px;
+  background: url(img/busy.gif) center / cover no-repeat;
+}
+#compile-status {
+  color: var(--ui-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+#web-status {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  position: relative;
+  justify-self: end;
+  max-width: 100%;
+  min-width: 0;
+  -webkit-app-region: no-drag;
+}
+#web-status summary {
+  color: var(--ui-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#web-status .web-location {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin: 4px 0 0;
+  padding: 10px;
+  width: min(440px, calc(100vw - 16px));
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: 0 3px 10px #0003;
+}
+@media (max-width: 1000px) {
+  #toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 32px 32px 20px;
+  }
+  #toolbar .story-toolbar__checks {
+    justify-content: end;
+  }
+  #toolbar .story-toolbar__actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  #web-status {
+    grid-row: 3;
+  }
+}
+@media (max-width: 600px) {
+  #toolbar {
+    grid-template-rows: 32px 64px 20px;
+    gap: 3px 4px;
+  }
+  #toolbar .story-toolbar__checks {
+    display: contents;
+  }
+  #toolbar .problems-toggle {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  #toolbar .story-toolbar__compile {
+    grid-column: 2;
+    grid-row: 3;
+    justify-content: end;
+  }
+  #toolbar .story-toolbar__actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: 30px 30px;
+    justify-content: end;
+    gap: 4px;
+  }
+  #toolbar .story-toolbar__web, #toolbar .story-toolbar__play {
+    justify-content: end;
+  }
+  #web-status {
+    grid-column: 1;
+    justify-self: start;
+    width: 100%;
+  }
+  #web-status .web-location {
+    right: auto;
+    left: 0;
+  }
+}

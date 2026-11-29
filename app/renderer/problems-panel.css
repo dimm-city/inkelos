@@ -1,0 +1,111 @@
+#problems-panel[hidden] {
+  display: none;
+}
+#problems-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--ui-problems-height);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 0;
+  border-top: 1px solid var(--ui-border);
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  font: 12px system-ui, sans-serif;
+  color-scheme: var(--ui-color-scheme);
+}
+.window-content.has-problems #main {
+  bottom: var(--ui-problems-height);
+}
+#problems-panel .problems-heading, #problems-panel .problems-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+}
+#problems-panel .problems-heading {
+  background: var(--ui-toolbar);
+}
+#problems-panel h2 {
+  font: 600 12px system-ui, sans-serif;
+  margin: 0;
+}
+#problems-panel .problems-result-count {
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+#problems-panel button, #problems-panel input, #problems-panel select {
+  font: inherit;
+  color: inherit;
+  min-height: 28px;
+  border-radius: var(--ui-radius);
+}
+#problems-panel .problems-close {
+  margin-left: auto;
+  padding: 2px 8px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+}
+#problems-panel input, #problems-panel select {
+  border: 1px solid var(--ui-border);
+  padding: 2px 6px;
+  background: var(--ui-surface);
+}
+#problem-search {
+  flex: 1;
+  min-width: 0;
+}
+#problem-results {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+#problems-panel .problem-row {
+  display: grid;
+  grid-template-columns: 65px minmax(110px, 180px) minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--ui-border);
+  border-radius: 0;
+  background: transparent;
+  padding: 7px 10px;
+  overflow-wrap: anywhere;
+}
+#problems-panel .problem-row:hover {
+  background: var(--ui-hover);
+}
+#problems-panel :focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+#problems-panel .problem-location {
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+#problems-panel .problem-error {
+  color: var(--ui-error);
+}
+#problems-panel .problem-warning {
+  color: var(--ui-warning);
+}
+#problems-panel .problem-info {
+  color: var(--ui-info);
+}
+#problems-panel .problems-empty {
+  color: var(--ui-muted);
+  margin: 10px;
+}
+@media (max-width: 600px) {
+  #problems-panel .problem-row {
+    grid-template-columns: 65px minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+  #problems-panel .problem-message {
+    grid-column: 1 / -1;
+  }
+}

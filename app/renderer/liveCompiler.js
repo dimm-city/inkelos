@@ -18,6 +18,9 @@ var currentTurnIdx = -1;
 var replaying = false;
 
 var issues = [];
+const issuePriority = new Map([
+    ['ERROR', 1], ['RUNTIME ERROR', 2], ['WARNING', 3], ['RUNTIME WARNING', 4], ['TODO', 5]
+]);
 var selectedIssueIdx = -1;
 
 var locationInSourceCallbackObj = null;
@@ -250,8 +253,10 @@ ipc.on("play-generated-errors", (event, errors, fromSessionId) => {
     // Finished compiling for sure
     updateCompilerIsBusy(false);
 
-    issues = errors;
-    events.errorsAdded(errors);
+    // Keyboard cycling must not depend on a view sorting our array in place.
+    issues = errors.slice().sort((a, b) =>
+        (issuePriority.get(a.type) || 6) - (issuePriority.get(b.type) || 6) || a.lineNumber - b.lineNumber);
+    events.errorsAdded(issues);
 });
 
 ipc.on("play-generated-tags", (event, tags, fromSessionId) => {

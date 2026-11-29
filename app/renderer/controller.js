@@ -27,6 +27,19 @@ const InkProject = require("./inkProject.js").InkProject;
 const NavHistory = require("./navHistory.js").NavHistory;
 const GotoAnything = require("./goto.js").GotoAnything;
 const i18n = require("./i18n.js");
+const { connectWebControls } = require("./webControls.js");
+
+const webControls = connectWebControls(ToolbarView, {
+    chooseWebTemplate: () => ipc.invoke('web-action', 'chooseWebTemplate'),
+    toggleBrowserPreview: () => ipc.invoke('web-action', 'toggleBrowserPreview'),
+    exportForWeb: () => ipc.invoke('web-action', 'exportForWeb'),
+    onState(listener) {
+        const handler = (event, state) => listener(state);
+        ipc.on('web-state', handler);
+        return () => ipc.removeListener('web-state', handler);
+    }
+}, error => alert(error.message));
+window.addEventListener('unload', () => webControls.dispose());
 
 InkProject.setEvents({
     "newProject": (project) => {
@@ -269,6 +282,9 @@ ExpressionWatchView.setEvents({
 });
 
 ToolbarView.setEvents({
+    chooseWebTemplate: webControls.chooseWebTemplate,
+    toggleBrowserPreview: webControls.toggleBrowserPreview,
+    exportForWeb: webControls.exportForWeb,
     toggleSidebar: (id, buttonId) => { NavView.toggle(id, buttonId); },
     navigateBack: () => NavHistory.back(),
     navigateForward: () => NavHistory.forward(),

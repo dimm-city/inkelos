@@ -7,7 +7,13 @@ const {AppMenus} = require('./appmenus.js');
 const {onForceQuit} = require('./forceQuitDetect');
 const {Inklecate} = require("./inklecate.js");
 const { fstat } = require('original-fs');
-const fs = require('fs');
+const { createWebActions } = require('./webActions.js');
+
+const webActions = createWebActions({
+    windows: ProjectWindow, app, dialog,
+    refreshMenus: () => AppMenus.refresh(), translate: text => i18n._(text)
+});
+ipcMain.handle('web-action', (event, action) => webActions.fromRenderer(event, action));
 
 
 function inkJSNeedsUpdating() {
@@ -159,26 +165,14 @@ app.on('ready', function () {
             if (win) win.exportJson();
         },
         chooseWebTemplate: () => {
-            const win = ProjectWindow.focused();
-            if( !win ) return;
-            const downloads = app.getPath('downloads');
-            win.browserWindow.webContents.send('choose-web-template', {
-                library: ProjectWindow.templatesDirectory(),
-                selected: win.webExport.template || null,
-                sourceDirectory: fs.existsSync(downloads) ? downloads : app.getPath('home')
-            });
+            webActions.chooseWebTemplate();
         },
         exportForWeb: () => {
             if( inkJSNeedsUpdating() ) return;
-            var win = ProjectWindow.focused();
-            if (win) win.exportForWeb();
+            webActions.exportForWeb();
         },
         toggleBrowserPreview: async () => {
-            const win = ProjectWindow.focused();
-            if( !win ) return;
-            try { await win.toggleBrowserPreview(); }
-            catch(error) { dialog.showErrorBox(i18n._('Browser preview failed'), error.message); }
-            AppMenus.refresh();
+            await webActions.toggleBrowserPreview();
         },
         openExportedGame: () => {
             const win = ProjectWindow.focused();

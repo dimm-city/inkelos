@@ -1,0 +1,82 @@
+/* Shared application controls. Component styles consume these values;
+   themes change tokens rather than repeating component selectors. */
+.window {
+  --ui-color-scheme: light;
+  --ui-surface: #fff;
+  --ui-toolbar: #f8f8f8;
+  --ui-raised: #f4f4f4;
+  --ui-border: #d7d7d7;
+  --ui-text: #252525;
+  --ui-muted: #626262;
+  --ui-focus: #1860bf;
+  --ui-hover: #ededed;
+  --ui-selected: #dceafb;
+  --ui-error: #b82128;
+  --ui-warning: #865300;
+  --ui-info: #336441;
+  --ui-control-height: 30px;
+  --ui-radius: 4px;
+  --ui-space: 4px;
+  --ui-titlebar-height: 0px;
+  --ui-toolbar-rows-height: 64px;
+  --ui-toolbar-height: calc(var(--ui-toolbar-rows-height) + var(--ui-titlebar-height));
+  --ui-problems-height: min(220px, 34vh);
+}
+.darwin .window {
+  --ui-titlebar-height: 22px;
+}
+.window.dark {
+  --ui-color-scheme: dark;
+  --ui-surface: #282828;
+  --ui-toolbar: #131313;
+  --ui-raised: #333;
+  --ui-border: #555;
+  --ui-text: #f3f3f3;
+  --ui-muted: #c2c2c2;
+  --ui-focus: #8bbdff;
+  --ui-hover: #383838;
+  --ui-selected: #17486d;
+  --ui-error: #ff9da4;
+  --ui-warning: #ffd275;
+  --ui-info: #9ed9ac;
+}
+.window.contrast {
+  --ui-color-scheme: dark;
+  --ui-surface: #222;
+  --ui-toolbar: #222;
+  --ui-raised: #333;
+  --ui-border: #777;
+  --ui-text: #fff;
+  --ui-muted: #ddd;
+  --ui-focus: #82c5ff;
+  --ui-hover: #3e3e3e;
+  --ui-selected: #17486d;
+  --ui-error: #ffafb4;
+  --ui-warning: #ffe0a2;
+  --ui-info: #b5f2c8;
+}
+.window.focus {
+  --ui-color-scheme: dark;
+  --ui-surface: #181818;
+  --ui-toolbar: #181818;
+  --ui-raised: #262626;
+  --ui-border: #555;
+  --ui-text: #eee;
+  --ui-muted: #bbb;
+  --ui-focus: #93bfff;
+  --ui-hover: #303030;
+  --ui-selected: #38434d;
+  --ui-error: #ffadb3;
+  --ui-warning: #ffe2a8;
+  --ui-info: #b5e1c2;
+}
+@media (max-width: 1000px) {
+  .window {
+    --ui-toolbar-rows-height: 100px;
+  }
+}
+@media (max-width: 600px) {
+  .window {
+    --ui-toolbar-rows-height: 132px;
+  }
+}

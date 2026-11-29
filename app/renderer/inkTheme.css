@@ -38,3 +38,66 @@
 #main.hideTags .cm-editor span.ink_tag {
     color: white;
 }
+
+/* Editor decorations and layout are owned by the Ink editor component. */
+#editor .ink-error {
+  background: #ffd1d1;
+}
+
+#editor .ink-warning {
+  background: #f2ad2b;
+}
+
+#editor .ink-todo,      /* issue from compiler */
+#editor span.ink_todo   /* syntax highlighter */
+{
+  background: #bffff1;
+}
+
+#editor .cm-gutters {
+  background: white;
+  border-right: none;
+}
+
+#editor .cm-gutters .cm-gutterElement {
+  color: #CCC;
+}
+
+#editor .cm-tooltip {
+  font-family: Helvetica, sans-serif;
+  padding: 7px;
+  border: 1px solid #DDD;
+  border-radius: 4px;
+  background: #F8F8F8;
+  box-shadow: 0 3px 5px 0px rgba(0,0,0,0.1);
+}
+
+#editor span.ink_divert.ink_target,
+#editor span.ink_include.ink_filepath {
+  text-decoration: underline;
+}
+
+/* Hide cursor in unfocussed editor view */
+.cm-editor:not(.cm-focused) .cm-cursor {
+  opacity:0
+}
+
+/* Hide other marks (e.g. bracket matchers) in unfocussed editor view */
+.cm-editor:not(.cm-focused) .cm-matchingBracket {
+  opacity: 0;
+}
+
+/* CodeMirror owns text layout and scrolling; inherit Inky's zoom and theme. */
+#editor { font-size: 12px; }
+#editor > .cm-editor { height: 100%; font-size: inherit; background: transparent; }
+.cm-editor .cm-scroller { overflow: auto; font-family: Monaco, Menlo, Consolas, monospace; }
+.cm-editor.cm-focused { outline: none; }
+.cm-editor .cm-cursor { border-left-color: currentColor; }
+.cm-editor .cm-gutters { border: 0; background: transparent; color: #CCC; }
+.cm-editor .cm-activeLine { background: rgba(0, 0, 0, 0.03); }
+.cm-editor .cm-activeLineGutter { background: transparent; }
+.cm-editor .cm-tooltip { color: #333; background: #F8F8F8; }
+.cm-editor .cm-search { color: #333; background: #F8F8F8; }
+#player .expressionEditor { margin-right: 30px; font-size: 12px; color: #333; }
+#player .expressionEditor .cm-content { padding: 0; line-height: 2; }
+#player .expressionEditor .cm-scroller { overflow: hidden; }

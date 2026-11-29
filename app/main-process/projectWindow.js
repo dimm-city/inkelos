@@ -108,6 +108,7 @@ function ProjectWindow(filePath) {
         this.zoom(settings.zoom);
         this.browserWindow.webContents.send('set-animation-enabled', settings.animationEnabled);
         this.browserWindow.webContents.send('set-autocomplete-disabled', !!settings.autoCompleteDisabled);
+        this.refreshWebState();
     });
 
     // Project settings may affect menus etc, so we refresh that
@@ -132,8 +133,20 @@ ProjectWindow.prototype.exportJson = function() {
 
 ProjectWindow.templatesDirectory = () => path.join(electron.app.getPath('userData'), 'templates');
 
+ProjectWindow.prototype.refreshWebState = function() {
+    if (this.browserWindow.isDestroyed?.()) return;
+    this.browserWindow.webContents.send('web-state', {
+        templateName: this.webExport.template ? path.basename(this.webExport.template) : i18n._('Classic (built-in)'),
+        directory: this.webExport.directory || null,
+        previewEnabled: !!this.browserPreview
+    });
+}
+
 ProjectWindow.prototype.persistWebExport = function() {
-    if( !this.mainInkAbsPath || !Object.keys(this.webExport).length ) return;
+    if( !this.mainInkAbsPath || !Object.keys(this.webExport).length ) {
+        this.refreshWebState();
+        return;
+    }
     try {
         this.settings = ProjectSettings.writeWebExport(this.mainInkAbsPath, this.webExport);
         this.unsavedWebExport = null;
@@ -142,6 +155,7 @@ ProjectWindow.prototype.persistWebExport = function() {
         dialog.showErrorBox(i18n._('Project settings not saved'),
             i18n._('Web export settings are active for this session, but could not be saved.') + '\n' + error.message);
     }
+    this.refreshWebState();
 }
 
 ProjectWindow.prototype.selectWebTemplate = async function(directory) {
@@ -156,6 +170,7 @@ ProjectWindow.prototype.toggleBrowserPreview = async function() {
     if( this.browserPreview ) { await this.stopBrowserPreview(); return; }
     const preview = new BrowserPreview();
     this.browserPreview = preview;
+    this.refreshWebState();
     events.onProjectSettingsChanged(this.settings);
     try {
         await preview.ready;
@@ -171,6 +186,7 @@ ProjectWindow.prototype.stopBrowserPreview = async function() {
     const preview = this.browserPreview;
     if( !preview ) return this.stoppingPreview?.finished;
     this.browserPreview = null;
+    this.refreshWebState();
     this.stoppingPreview = preview;
     let finish;
     preview.finished = new Promise(resolve => { finish = resolve; });
@@ -253,6 +269,7 @@ ProjectWindow.prototype.refreshProjectSettings = function(rootInkFilePath) {
         dialog.showErrorBox(i18n._('Project Settings Error'), ProjectSettings.filename(rootInkFilePath) + '\n' + error.message);
     }
     this.browserWindow.webContents.send('project-settings-changed', this.settings);
+    this.refreshWebState();
     events.onProjectSettingsChanged(this.settings);
 }
 
