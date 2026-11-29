@@ -276,6 +276,30 @@ describe('packaged and development author workflows', function() {
         }
     });
 
+    it('keeps completion menus contextual in diverts, expressions, prose and comments', async function() {
+        const suggestions = async tail => {
+            const source = mainSource + '\n' + tail;
+            await setValue(source); await go(source.split('\n').length, tail.length);
+            await page.keyboard.press('Control+Space');
+            await page.locator('.cm-tooltip-autocomplete').waitFor({ timeout: 2000 });
+            const names = await page.locator('.cm-tooltip-autocomplete .cm-completionLabel').allTextContents();
+            await page.keyboard.press('Escape');
+            return names;
+        };
+        const targets = await suggestions('-> ');
+        assert(targets.includes('shop')); assert(targets.includes('END'));
+        for (const wrong of ['coins', 'VAR', 'LIST_COUNT']) assert(!targets.includes(wrong), wrong);
+        const expressions = await suggestions('~ ');
+        assert(expressions.includes('coins')); assert(expressions.includes('RANDOM'));
+        assert(!expressions.includes('INCLUDE')); assert(!expressions.includes('lantern'));
+        const prose = await suggestions('lan');
+        assert(prose.includes('lantern')); assert(!prose.includes('VAR'));
+        await setValue(mainSource + '\n// coins'); await go(mainSource.split('\n').length + 1, 8);
+        await page.keyboard.press('Control+Space');
+        assert.equal(await page.locator('.cm-tooltip-autocomplete').count(), 0);
+        await setValue(mainSource);
+    });
+
     it('reloads external changes, retains cursor/scroll/preferences and clears undo', async function() {
         testStage = 'positioning chapter and applying editor preference';
         await show('chapter.ink'); await go(180, 3);

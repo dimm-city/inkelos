@@ -42,6 +42,8 @@ InkFileSymbols.prototype.parse = function() {
     clearTimeout(this.parseTimeout);
     this.parseTimeout = null;
 
+    const source = this.inkFile.getValue(), lines = source.split(/\r\n?|\n/);
+    const completionSymbols = [], tempRows = new Set();
     var includes = [];
     var lastIncludeRow = -1;
 
@@ -77,7 +79,23 @@ InkFileSymbols.prototype.parse = function() {
     var vocabWords = new Set();
 
     var isfunc = false;
-    for (const tok of this.inkFile.inkMode.tokens(this.inkFile.getValue())) {
+    for (const tok of this.inkFile.inkMode.tokens(source)) {
+        const scope = symbolStack.currentElement();
+        const addCompletion = (label, type, detail, parent = '', extra = {}) =>
+            completionSymbols.push({ label, type, detail, scope: parent, row: tok.row, ...extra });
+        if (tok.type.startsWith('flow.') && tok.type.endsWith('.parameters')) {
+            const flow = completionSymbols.at(-1);
+            if (flow) flow.detail += ' ' + tok.value;
+            for (const parameter of tok.value.slice(1, -1).split(',')) {
+                const name = new RegExp(`^\\s*(?:ref\\s+|->\\s*)?(${identifier})\\s*$`).exec(parameter);
+                if (name) addCompletion(name[1], 'variable', 'Parameter', scope.path, { local: true, isTarget: parameter.trimStart().startsWith('->') });
+            }
+        }
+        if (tok.type === 'logic.tilda' && !tempRows.has(tok.row)) {
+            tempRows.add(tok.row);
+            const temp = new RegExp(`^\\s*~\\s*temp\\s+(${identifier})(?![\\w])`).exec(lines[tok.row]);
+            if (temp) addCompletion(temp[1], 'variable', 'Local variable', scope.path, { local: true, isTarget: /=\s*->/.test(lines[tok.row]) });
+        }
         //Flag, if triggered, the next "name" is a function. 
         if (tok.type.endsWith("function"))
         isfunc = true
@@ -108,6 +126,9 @@ InkFileSymbols.prototype.parse = function() {
                 };
 
                 var parent = symbolStack.currentElement();
+                symbol.path = parent.path ? parent.path + '.' + symbolName : symbolName;
+                addCompletion(symbol.path, isfunc ? 'function' : 'namespace',
+                    isfunc ? 'Function' : flowType.name, parent.path || '', { flow: true, isfunc });
                 if( parent != symbolStack )
                     symbol.parent = parent;
 
@@ -125,6 +146,20 @@ InkFileSymbols.prototype.parse = function() {
                 isfunc = false
             }
             else if( varType ) {
+                if (varType.name === 'External') {
+                    addCompletion(symbolName, 'function', 'External ' + (lines[tok.row].match(/\([^)]*\)/)?.[0] || '()'));
+                } else {
+                    const declaration = new RegExp(`^\\s*(VAR|CONST|LIST)\\s+(${identifier})`).exec(lines[tok.row]);
+                    if (declaration && declaration[2] === symbolName) {
+                        addCompletion(symbolName, declaration[1] === 'CONST' ? 'constant' : 'variable',
+                            declaration[1] === 'LIST' ? 'List' : declaration[1] === 'CONST' ? 'Constant' : 'Variable',
+                            '', { isTarget: /=\s*->/.test(lines[tok.row]) });
+                        if (declaration[1] === 'LIST') for (const item of lines[tok.row].split('//')[0].slice(lines[tok.row].indexOf('=') + 1).split(',')) {
+                            const name = new RegExp(`^\\s*\\(?\\s*(${identifier})`).exec(item);
+                            if (name) addCompletion(symbolName + '.' + name[1], 'enum', 'List item');
+                        }
+                    }
+                }
                 switch (tok.type){
                     case "external.declaration.name":
                         externals.add(symbolName)
@@ -194,6 +229,7 @@ InkFileSymbols.prototype.parse = function() {
     this.variables = variables;
     this.externals = externals;
     this.vocabWords = vocabWords;
+    this.completionSymbols = completionSymbols;
     // Detect whether the includes actually changed at all
     var oldIncludes = this.includes || [];
     this.includes = includes;
@@ -304,6 +340,11 @@ InkFileSymbols.prototype.getLastIncludeRow = function() {
 
 InkFileSymbols.prototype.getCachedDivertTargets = function() {
     return this.divertTargets;
+}
+
+InkFileSymbols.prototype.getCompletionSymbols = function() {
+    if (this.dirty) this.parse();
+    return this.completionSymbols;
 }
 
 InkFileSymbols.prototype.getCachedVariables = function() {

@@ -148,10 +148,11 @@ test('symbol parsing retains includes, metadata, function flags and nested sourc
 
 test('completion offers targets in diverts, variables in logic and vocabulary in prose', () => {
     const original = inkCompleter.inkFiles;
-    inkCompleter.inkFiles = [{ symbols: {
-        getCachedDivertTargets: () => new Set(['shop']), getCachedVariables: () => new Set(['coins']),
-        getCachedVocabWords: () => new Set(['lantern'])
-    } }];
+    const source = 'VAR coins = 1\nA lantern glows.\n=== shop ===\n-> END';
+    const document = new InkDocument(source, mode);
+    const file = { document, inkMode: mode, getValue: () => document.getValue() };
+    file.symbols = new InkFileSymbols(file, { includesChanged() {} });
+    inkCompleter.inkFiles = [file];
     try {
         const choices = source => inkCompleter.complete(new CompletionContext(stateFor(source), source.length, true)).options.map(option => option.label);
         assert(choices('-> sh').includes('shop')); assert(!choices('-> sh').includes('coins'));
@@ -160,7 +161,7 @@ test('completion offers targets in diverts, variables in logic and vocabulary in
         assert(choices('').includes('INCLUDE'));
         const result = inkCompleter.complete(new CompletionContext(stateFor('-> chapter.sh'), 13, true));
         assert.equal(result.from, 3);
-    } finally { inkCompleter.inkFiles = original; }
+    } finally { inkCompleter.inkFiles = original; file.symbols.dispose(); document.dispose(); }
 });
 
 test('divert navigation resolves a target from top-level prose and within nested flow scopes', () => {

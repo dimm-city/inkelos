@@ -10,7 +10,7 @@
 
 - **Play as you write**: The play pane remembers the choices that you made, so when Inky recompiles, it fast-forwards to the last point you were at in the flow.
 - **Syntax highlighting**
-- **Ink completion**: Press Ctrl+Space for suggestions. The Auto-complete preference controls suggestions while typing.
+- **Ink completion**: Ctrl+Space suggests destinations after arrows, variables and functions in expressions, and vocabulary in prose. Suggestions include scoped parameters, local variables, qualified paths and callable signatures. The Auto-complete preference controls suggestions while typing.
 - **As-you-type error highlighting**. Inky is constantly compiling, allowing you to fix errors early.
 - **Issue browser**: Lists errors, warnings and TODOs in your **ink**,  and allows you to jump to the exact line number and file in the source.
 - **Jump to definition**: Divert targets (like `-> theStreet`) are hyperlinked can be followed by alt-clicking.

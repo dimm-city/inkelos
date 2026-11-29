@@ -606,5 +606,4 @@ function inkFold(state, from) {
     return end.number > line.number ? { from: line.to, to: end.to } : null;
 }
 
-const keywords = ["CONST", "CHOICE_COUNT", "DONE", "END", "INCLUDE", "LIST", "LIST_ALL", "LIST_COUNT", "LIST_INVERT", "LIST_MAX", "LIST_MIN", "LIST_RANGE", "LIST_VALUE", "LIST_RANDOM", "TODO", "TURNS_SINCE", "VAR"];
-module.exports = { InkMode, tokenAt, inkFold, keywords };
+module.exports = { InkMode, tokenAt, inkFold };
