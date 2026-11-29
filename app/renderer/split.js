@@ -95,7 +95,10 @@ function initializeSplitters(document, { onChange = () => {}, resize = () => {},
         });
     }
     window.addEventListener('resize', applyAll);
-    const observer = window.ResizeObserver && new window.ResizeObserver(applyAll);
+    const observer = window.ResizeObserver && new window.ResizeObserver(changes => {
+        for (const entry of entries) if (changes.some(({ target }) => target === entry.parent)) apply(entry);
+        resize();
+    });
     if (observer) for (const entry of entries) observer.observe(entry.parent);
     applyAll();
     return {

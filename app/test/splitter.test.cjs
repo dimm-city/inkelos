@@ -7,10 +7,15 @@ const { JSDOM } = require('jsdom');
 const windows = [];
 afterEach(() => { for (const window of windows.splice(0)) window.close(); });
 
-function fixture() {
+function fixture({ observe = false } = {}) {
     const dom = new JSDOM('<div class="window"><div id="main"><aside class="sidebar" style="width:200px"></aside><div class="split" style="left:200px"></div><div class="twopane" style="left:200px"><div id="editor"></div><div class="split" style="left:50%"></div><section id="preview-pane"><iframe src="about:blank"></iframe></section></div></div></div>', { runScripts: 'outside-only' });
     const { window } = dom, document = window.document; windows.push(window);
-    let width = 1000, resizes = 0;
+    let width = 1000, resizes = 0, observerCallback;
+    if (observe) window.ResizeObserver = class {
+        constructor(callback) { observerCallback = callback; }
+        observe() {}
+        disconnect() {}
+    };
     const main = document.querySelector('#main'), panes = document.querySelector('.twopane');
     const [sidebar, editor] = document.querySelectorAll('.split');
     const pixels = (value, available) => value.endsWith('%') ? parseFloat(value) * available / 100 : parseFloat(value) || 0;
@@ -30,7 +35,7 @@ function fixture() {
     };
     const key = (element, key, properties = {}) => element.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...properties }));
     return { window, document, main, panes, sidebar, editor, changes, splitters, pointer, key,
-        width: value => width = value, resizes: () => resizes };
+        width: value => width = value, resizes: () => resizes, notifyResize: target => observerCallback([{ target }]) };
 }
 test('splitters expose labelled keyboard separators without changing the existing pane ratio or iframe', () => {
     const f = fixture(), frame = f.document.querySelector('iframe');
@@ -72,6 +77,16 @@ test('restoring layout and resizing a narrow viewport do not persist or destroy 
     assert.equal(f.panes.style.left, '30%'); assert.equal(f.editor.style.left, '70%');
     f.splitters.setLayout({ sidebar: NaN, editor: -1 });
     assert.equal(f.editor.style.left, '70%'); assert.deepEqual(f.changes, []);
+});
+test('a resized editor parent does not reset an unrelated sidebar show/hide animation', () => {
+    const f = fixture({ observe: true }); f.splitters.setLayout({ sidebar: 0.3, editor: 0.875 });
+    // NavView is halfway through its show animation. Only .twopane resized;
+    // its parent #main retained the same dimensions.
+    f.sidebar.style.left = '150px'; f.document.querySelector('.sidebar').style.width = '149px'; f.panes.style.left = '150px';
+    f.notifyResize(f.panes);
+    assert.equal(f.panes.style.left, '150px'); assert.equal(f.sidebar.style.left, '150px');
+    assert.equal(f.document.querySelector('.sidebar').style.width, '149px');
+    assert.equal(f.editor.style.left, '87.5%'); assert.deepEqual(f.changes, []);
 });
 test('cancelled, foreign and non-primary pointers cannot persist a layout and disposal detaches listeners', () => {
     const f = fixture();

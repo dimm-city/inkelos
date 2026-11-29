@@ -34,10 +34,14 @@ describe('accessible pane sizing in the real app', function() {
             }, path.join(root, 'project', 'story.ink'));
             page = await opened; page.on('pageerror', error => errors.push(error.message));
             await page.waitForFunction(() => require('./inkProject.js').InkProject.currentProject?.ready);
-            await (await app.browserWindow(page)).evaluate(window => { window.setSize(1100, 760); window.focus(); });
+            const contentSize = await (await app.browserWindow(page)).evaluate(window => {
+                window.setSize(1100, 760); window.focus(); return window.getContentSize();
+            });
+            await page.waitForFunction(([width, height]) => window.innerWidth === width && window.innerHeight === height, contentSize);
             if (!await page.locator('#file-nav-wrapper').isVisible()) await page.locator('.nav-toggle').click();
             if (await page.locator('#knot-stitch-wrapper').isVisible()) await page.locator('.knot-toggle').click();
             await page.locator('.sidebar').waitFor({ state: 'visible' });
+            await page.waitForFunction(() => !window.jQuery('.sidebar,.twopane,#main > .split').is(':animated'));
         };
         const ratios = () => page.evaluate(() => {
             const main = document.querySelector('#main').getBoundingClientRect();
@@ -88,11 +92,21 @@ describe('accessible pane sizing in the real app', function() {
                 await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'splitter-web-state.png') });
             }
             await app.close(); app = null; await launch();
-            await page.waitForFunction(() => {
-                const main = document.querySelector('#main').getBoundingClientRect(), panes = document.querySelector('.twopane').getBoundingClientRect();
-                return Math.abs((panes.left - main.left) / main.width - 0.25) < 0.01;
-            });
-            const restored = await ratios(); assert(Math.abs(restored.sidebar - saved.sidebar) < 0.01); assert(Math.abs(restored.editor - saved.editor) < 0.01);
+            try {
+                await page.waitForFunction(saved => {
+                    if (window.jQuery('.sidebar,.twopane,#main > .split').is(':animated')) return false;
+                    const main = document.querySelector('#main').getBoundingClientRect(), panes = document.querySelector('.twopane').getBoundingClientRect();
+                    const split = document.querySelector('.twopane > .split').getBoundingClientRect();
+                    return Math.abs((panes.left - main.left) / main.width - saved.sidebar) < 0.01 &&
+                        Math.abs((split.left - panes.left) / panes.width - saved.editor) < 0.01;
+                }, saved);
+            } catch (error) {
+                error.message += '\nPane layout: ' + JSON.stringify({ saved, actual: await ratios() });
+                throw error;
+            }
+            const restored = await ratios(), diagnostic = JSON.stringify({ saved, actual: restored });
+            assert(Math.abs(restored.sidebar - saved.sidebar) < 0.01, diagnostic);
+            assert(Math.abs(restored.editor - saved.editor) < 0.01, diagnostic);
             assert.deepEqual(errors, []);
         } finally {
             if (app) await app.close(); await fs.rm(root, { recursive: true, force: true });
