@@ -8,7 +8,6 @@ function createProblemsPanel(root, toggle, onSelect, translate = text => text) {
     const count = toggle.querySelector('.problem-count');
     let issues = [], dismissed = false;
     const kind = issue => issue.type.includes('ERROR') ? 'error' : issue.type.includes('WARNING') ? 'warning' : 'info';
-    const priority = { error: 0, warning: 1, info: 2 };
     const labels = { error: translate('Error'), warning: translate('Warning'), info: translate('Note') };
 
     function setOpen(open, focus = false) {
@@ -67,8 +66,7 @@ function createProblemsPanel(root, toggle, onSelect, translate = text => text) {
     search.addEventListener('input', render);
     return {
         update(next) {
-            issues = next.slice().sort((a, b) => priority[kind(a)] - priority[kind(b)] ||
-                (a.filename || '').localeCompare(b.filename || '') || (a.lineNumber || 0) - (b.lineNumber || 0));
+            issues = next.slice();
             const errors = issues.filter(issue => kind(issue) === 'error').length;
             count.textContent = String(issues.length);
             if (errors && !dismissed) setOpen(true);

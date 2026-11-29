@@ -56,7 +56,7 @@ test('compiler findings preserve source-navigation callbacks', async () => {
     const error = { type: 'ERROR', filename: 'main.ink', lineNumber: 2, message: 'Error fixture' };
     view.updateIssueSummary([warning, error]);
     document.querySelector('.issue-popup .row, #problems-panel [data-issue-index]').click();
-    assert.equal(calls[0][0], 'issue'); assert.equal(calls[0][1], error);
+    assert.equal(calls[0][0], 'issue'); assert.equal(calls[0][1], warning);
 });
 
 test('primary toolbar actions are named native buttons and web controls reuse controller callbacks', async () => {
@@ -73,7 +73,7 @@ test('primary toolbar actions are named native buttons and web controls reuse co
     view.setBusySpinnerVisible(false); assert.match(document.querySelector('#compile-status').textContent, /Ready/);
 });
 
-test('Problems classifies runtime warnings, sorts without mutating compiler data and exposes locations', async () => {
+test('Problems classifies runtime warnings without mutating compiler data and exposes locations', async () => {
     const { document, view } = await fixture();
     const issues = [
         { type: 'TODO', filename: 'notes.ink', lineNumber: 9, message: 'Write ending' },
@@ -84,10 +84,35 @@ test('Problems classifies runtime warnings, sorts without mutating compiler data
     assert.deepEqual(issues, original);
     const rows = [...document.querySelectorAll('#problems-panel [data-issue-index]')];
     assert.equal(rows.length, 3);
-    assert.match(rows[0].textContent, /main\.ink:2/);
-    assert.match(rows[0].textContent, /Fix target/);
+    assert.match(rows[0].textContent, /notes\.ink:9/);
+    assert.match(rows[0].textContent, /Write ending/);
     assert.match(document.querySelector('.problems-toggle').textContent, /3/);
     assert.equal(document.querySelector('#problems-panel').hidden, false);
+});
+
+test('Problems preserves compiler navigation order across files, static/runtime findings and filters', async () => {
+    const { window, document, view, calls } = await fixture();
+    const issues = [
+        { type: 'ERROR', filename: 'zebra.ink', lineNumber: 2, message: 'Static error first' },
+        { type: 'ERROR', filename: 'alpha.ink', lineNumber: 8, message: 'Static error second' },
+        { type: 'RUNTIME ERROR', filename: 'middle.ink', lineNumber: 1, message: 'Runtime error third' },
+        { type: 'WARNING', filename: 'zebra.ink', lineNumber: 4, message: 'Static warning fourth' },
+        { type: 'RUNTIME WARNING', filename: 'alpha.ink', lineNumber: 3, message: 'Runtime warning fifth' },
+        { type: 'TODO', filename: 'notes.ink', lineNumber: 1, message: 'Write ending sixth' }
+    ];
+    const original = issues.slice();
+    const visibleMessages = () => [...document.querySelectorAll('#problem-results .problem-message')].map(row => row.textContent);
+    view.updateIssueSummary(issues);
+    assert.deepEqual(visibleMessages(), issues.map(issue => issue.message));
+    const severity = document.querySelector('#problem-severity');
+    severity.value = 'warning'; severity.dispatchEvent(new window.Event('change'));
+    assert.deepEqual(visibleMessages(), issues.filter(issue => issue.type.includes('WARNING')).map(issue => issue.message));
+    const search = document.querySelector('#problem-search');
+    search.value = 'alpha'; search.dispatchEvent(new window.Event('input'));
+    assert.deepEqual(visibleMessages(), ['Runtime warning fifth']);
+    document.querySelector('#problem-results button').click();
+    assert.equal(calls[0][1], issues[4]);
+    assert.deepEqual(issues, original);
 });
 
 test('Problems filters by severity and text, persists across updates, and keeps the empty state visible', async () => {
