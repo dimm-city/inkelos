@@ -57,9 +57,9 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                     const rect = element => { const { x, y, width, height, right, bottom } = element.getBoundingClientRect(); return { x, y, width, height, right, bottom }; };
                     const toolbar = document.querySelector('#toolbar');
                     return {
-                        navigation: rect(toolbar.querySelector('.story-toolbar__navigation')), previewTools: rect(toolbar.querySelector('.preview-modes')), footer: rect(document.querySelector('#workspace-status')),
-                        viewport: innerWidth, toolbar: rect(toolbar), main: rect(document.querySelector('#main')), authorStatus: rect(document.querySelector('#author-status')), panel: rect(document.querySelector('#problems-panel')),
-                        buttons: [...toolbar.querySelectorAll('button')].filter(button => button.getBoundingClientRect().width > 0).map(button => ({ name: button.textContent.trim() || button.getAttribute('aria-label'), ...rect(button), clipped: button.scrollWidth > button.clientWidth + 1 })),
+                        navigation: rect(toolbar.querySelector('.story-toolbar__navigation')), previewTools: rect(document.querySelector('.preview-modes')), footer: rect(document.querySelector('#workspace-status')),
+                        author: rect(document.querySelector('#author-pane')), editorContent: rect(document.querySelector('.author-content')), preview: rect(document.querySelector('#preview-pane')), previewContent: rect(document.querySelector('.preview-content')), viewport: innerWidth, toolbar: rect(toolbar), main: rect(document.querySelector('#main')), authorStatus: rect(document.querySelector('#author-status')), panel: rect(document.querySelector('#problems-panel')),
+                        buttons: [...document.querySelectorAll('.pane-toolbar button')].filter(button => button.getBoundingClientRect().width > 0).map(button => ({ name: button.textContent.trim() || button.getAttribute('aria-label'), ...rect(button), clipped: button.scrollWidth > button.clientWidth + 1, headerBottom: button.closest('.pane-toolbar').getBoundingClientRect().bottom })),
                         overflow: document.documentElement.scrollWidth > innerWidth,
                         selectScheme: getComputedStyle(document.querySelector('#problem-severity')).colorScheme,
                         textColors: [...document.querySelectorAll('#problems-panel .problem-severity, #problems-panel .problem-location, #problems-panel .problem-message')].map(element => ({foreground: getComputedStyle(element).color, background: getComputedStyle(document.querySelector('#problems-panel')).backgroundColor}))
@@ -70,16 +70,20 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                 for (const button of layout.buttons) {
                     const label = `${width}px ${theme || 'light'}: ${button.name}`;
                     assert(button.width >= 24 && button.height >= 24, label + ' has a small target');
-                    assert(button.x >= 0 && button.right <= width && button.bottom <= layout.toolbar.bottom, label + ' escapes the toolbar: ' + JSON.stringify({ button, toolbar: layout.toolbar }));
+                    assert(button.x >= 0 && button.right <= width && button.bottom <= button.headerBottom, label + ' escapes the toolbar: ' + JSON.stringify({ button, toolbar: layout.toolbar }));
                     assert(!button.clipped, label + ' clips its label');
                 }
                 for (let i = 0; i < layout.buttons.length; i++) for (let j = i + 1; j < layout.buttons.length; j++) {
                     const a = layout.buttons[i], b = layout.buttons[j];
                     assert(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y, `${width}px: ${a.name} overlaps ${b.name}`);
                 }
-                assert(layout.main.y >= layout.toolbar.bottom - 1, 'editor/player overlaps toolbar');
-                assert(Math.abs(layout.previewTools.x - width / 2) < 1, 'Toolbar is split into equal halves');
-                assert(Math.abs(layout.main.y - layout.toolbar.bottom) < 1, 'No extra status or preview row above the workspace');
+                assert.equal(await page.locator('#toolbar').evaluate(el => el.parentElement.id), 'author-pane');
+                assert.equal(await page.locator('.preview-modes').evaluate(el => el.parentElement.id), 'preview-pane');
+                assert(Math.abs(layout.toolbar.width - layout.author.width) < 1, 'Authoring toolbar belongs to its panel');
+                assert(Math.abs(layout.previewTools.width - layout.preview.width) < 1, 'Playback toolbar belongs to its panel');
+                assert(Math.abs(layout.previewTools.x - layout.preview.x) < 1, 'Playback toolbar aligns naturally with preview');
+                assert(layout.editorContent.y >= layout.toolbar.bottom - 1, 'Source must be below its own toolbar');
+                assert(layout.previewContent.y >= layout.previewTools.bottom - 1, 'Preview must be below its own toolbar');
                 assert(layout.authorStatus.y >= layout.main.bottom - 1, 'File status belongs below the workspace');
                 assert(Math.abs(layout.authorStatus.right - (width - 8)) < 1, 'File status aligns to bottom right');
                 assert(layout.panel.bottom <= layout.footer.y + 1, 'Problems overlaps the status bar');

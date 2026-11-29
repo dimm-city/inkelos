@@ -6,12 +6,12 @@ const InkFile = require("./inkFile.js").InkFile;
 const { range, toInteger } = require('lodash');
 const { sidebarSize } = require('./split.js');
 
-const slideAnimDuration = 200;
 
 var $sidebar = null;
 var $fileNavWrapper = null;
 var $knotStichNavWrapper = null;
 var $twoPane = null;
+var $sidebarSplit = null;
 var $footer = null;
 var $newIncludeForm = null;
 
@@ -31,6 +31,8 @@ $(document).ready(() => {
     $sidebarSplit.hide();
     $sidebarSplit.css("left", 0);
     $footer = $sidebar.find(".footer");
+
+    toggle("#file-nav-wrapper");
 
     // Clicking on navigation item
     $fileNavWrapper.on("click", ".nav-group-item", function(event) {
@@ -313,75 +315,17 @@ function highlightRelativePath(relativePath) {
 }
 
 function hideSidebar() {
-    if( !visible )
-        return;
-    
-    animateSidebar(0);
-
+    if (!visible) return;
+    $sidebar.hide(); $sidebarSplit.hide(); $twoPane.css('left', 0);
     visible = false;
 }
 
-function showSidebar(columns) {
-    if (!columns) columns = 1;    
-    if( ! visible )
-    {
-    
-        hasBeenShown = true;
-
-        // hidden class only exists in initial state
-        $sidebar.removeClass("hidden");
-        $sidebarSplit.removeClass("hidden");
-
-        $sidebar.show();
-        $sidebarSplit.show();
-    }
-    animateSidebar(columns);
-    visible = true;
+function showSidebar() {
+    hasBeenShown = true; visible = true;
+    $sidebar.removeClass('hidden').css('display', 'flex'); $sidebarSplit.removeClass('hidden').show();
+    const width = sidebarSize($sidebarSplit[0], $sidebar[0].parentElement.getBoundingClientRect().width);
+    $sidebar.width(Math.max(0, width - 1)); $twoPane.css('left', width); $sidebarSplit.css('left', width);
 }
-
-function animateSidebar(columns) {
-    if (columns > 0) $sidebarSplit[0].style.setProperty('--sidebar-columns', String(columns));
-    const width = columns > 0 ? sidebarSize($sidebarSplit[0], $sidebar[0].parentElement.getBoundingClientRect().width, columns) : 0;
-    
-    $sidebar.animate({
-        width: Math.max(0, width - 1) // border
-    }, slideAnimDuration, () => {
-        if (columns == 0) {
-            $sidebar.hide();
-            $sidebarSplit.hide();
-        }
-    });
-    $twoPane.animate({
-        left: width
-    }, slideAnimDuration);
-    $sidebarSplit.animate({
-        left: width
-    }, slideAnimDuration);
-
-    if (columns > 0) {
-        var $navElements =  $(".nav-wrapper");
-        var widthStepPercent = (100 / columns);
-
-        let widthCss = "calc("+widthStepPercent+"% - 1px)"; // leave space for a 1 px border
-        $footer.width(widthCss);
-        $navElements.width(widthCss);
-
-        var leftPosPercent = 0;
-        var el;
-        for (var idx = 0 ; idx < $navElements.length; idx++) {
-            el = $($navElements[idx]);
-            if (!el.hasClass("hidden")) 
-            {
-                el.animate({
-                    left: (leftPosPercent + "%")
-                }, 0 );  
-                leftPosPercent += widthStepPercent;  
-            }
-        }
-    }
-
-}
-
 
 function setIncludeFormVisible(visible) {
     var $inputBox = $newIncludeForm.find("input[type='text']");
@@ -397,39 +341,15 @@ function setIncludeFormVisible(visible) {
     }
 }
 
-function toggle(id, buttonId){
-
-    var $button = $("#toolbar " + buttonId);
-    var $thisPanel = $(id);
-
-    var columns =  2 - $(".nav-wrapper.hidden").length;
-
-    if ($thisPanel.hasClass("hidden")) {
-        columns++;
-        $thisPanel.removeClass("hidden");
-        if ($thisPanel.hasClass("hasFooter")) 
-            $footer.removeClass("hidden");
-        $button.addClass("selected");
-    } else {
-        columns--;
-        $thisPanel.addClass("hidden");
-        if ($thisPanel.hasClass("hasFooter")) 
-            $footer.addClass("hidden"); 
-        $button.removeClass("selected");     
-    }
-
-   
-    if (columns == 0) {
-        hideSidebar();
-    } else { 
-        showSidebar(columns);
-   
-    }
-
- 
+function toggle(id) {
+    const files = id === '#file-nav-wrapper';
+    $fileNavWrapper.toggleClass('hidden', !files);
+    $knotStichNavWrapper.toggleClass('hidden', files);
+    $footer.toggleClass('hidden', !files);
+    $('.nav-toggle').toggleClass('selected', files).attr('aria-pressed', String(files));
+    $('.knot-toggle').toggleClass('selected', !files).attr('aria-pressed', String(!files));
+    showSidebar();
 }
-
-
 
 // Helper function that gets all the external function names from a list of InkFiles
 function getExternals(file) {

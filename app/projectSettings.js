@@ -45,7 +45,7 @@ function webExport(settings, mainInkPath) {
 }
 
 function writeWebExport(mainInkPath, value) {
-    const file = filename(mainInkPath), settings = read(mainInkPath);
+    const settings = read(mainInkPath);
     const existing = webExport(settings, mainInkPath);
     const saved = { ...settings.webExport, ...existing, ...value };
     for( const key of ['template', 'directory'] ) {
@@ -57,6 +57,11 @@ function writeWebExport(mainInkPath, value) {
     }
     settings.webExport = saved;
     webExport(settings, mainInkPath);
+    return write(mainInkPath, settings);
+}
+
+function write(mainInkPath, settings) {
+    const file = filename(mainInkPath);
     let mode = 0o644;
     try {
         const stat = fs.lstatSync(file);
@@ -76,4 +81,21 @@ function writeWebExport(mainInkPath, value) {
     return settings;
 }
 
-module.exports = { filename, read, webExport, writeWebExport };
+function storyMap(settings) {
+    const positions = settings.storyMap?.positions;
+    if (positions === undefined) return {};
+    if (!positions || typeof positions !== 'object' || Array.isArray(positions)) throw new Error('Story Map positions must be an object.');
+    for (const position of Object.values(positions)) {
+        if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y)) throw new Error('Invalid Story Map position.');
+    }
+    return positions;
+}
+
+function writeStoryMap(mainInkPath, positions) {
+    const settings = read(mainInkPath);
+    settings.storyMap = { ...settings.storyMap, positions };
+    storyMap(settings);
+    return write(mainInkPath, settings);
+}
+
+module.exports = { filename, read, webExport, writeWebExport, storyMap, writeStoryMap };

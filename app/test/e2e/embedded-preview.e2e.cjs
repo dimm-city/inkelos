@@ -51,7 +51,7 @@ describe('embedded Debug and Web author workflow', function() {
             const debug = page.locator('#player .innerText.active');
             await debug.getByText('Enter', { exact: true }).click();
             await debug.getByText('Coins: 7.', { exact: true }).waitFor();
-            await page.getByRole('button', { name: 'Web', exact: true }).click();
+            await page.getByRole('button', { name: 'Preview', exact: true }).click();
             const frame = page.frameLocator('#web-preview iframe');
             await frame.getByText('Enter', { exact: true }).click();
             await frame.getByText('Count', { exact: true }).click();
@@ -69,7 +69,7 @@ describe('embedded Debug and Web author workflow', function() {
             await page.locator('.expressionWatch .removeButton').click();
             await debug.getByText('Coins: 7.', { exact: true }).waitFor();
             assert.equal(await page.locator('.step-back').isVisible(), true);
-            await page.getByRole('button', { name: 'Web', exact: true }).click();
+            await page.getByRole('button', { name: 'Preview', exact: true }).click();
             await frame.getByText('Coins: 8.', { exact: true }).waitFor();
             await page.evaluate(text => require('./editorView.js').EditorView.setValue(text), story.replace('Coins:', 'Balance:'));
             await page.locator('.preview-status').filter({ hasText: 'Save to update' }).waitFor();
@@ -109,7 +109,7 @@ describe('embedded Debug and Web author workflow', function() {
                 await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, { recursive: true });
                 await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'embedded-debug.png') });
             }
-            await page.getByRole('button', { name: 'Web', exact: true }).click();
+            await page.getByRole('button', { name: 'Preview', exact: true }).click();
             // A different template uses the same server but explicitly restarts the Web game.
             const template = path.join(root, 'Custom template');
             await fs.cp(path.join(sourceRoot, 'templates/classic'), template, { recursive: true });
@@ -134,7 +134,7 @@ describe('embedded Debug and Web author workflow', function() {
                     document.querySelector('.window').classList.contains(theme), theme);
                 assert.equal(await frame.locator('body').evaluate(() => window.previewNonce), 123, 'Theme/viewport changes must not reload Web runtime');
                 await page.waitForFunction(() => Math.abs(document.querySelector('.preview-modes').getBoundingClientRect().left - document.querySelector('#preview-pane').getBoundingClientRect().left) < 1);
-                const modes = await page.locator('.preview-modes').boundingBox(), toolbar = await page.locator('#toolbar').boundingBox();
+                const modes = await page.locator('.preview-modes').boundingBox(), toolbar = await page.locator('#preview-toolbar').boundingBox();
                 const pane = await page.locator('#preview-pane').boundingBox();
                 assert(Math.abs(modes.width - pane.width) < 1, 'Preview controls share the actual pane width');
                 assert(modes.y >= toolbar.y && modes.y + modes.height <= toolbar.y + toolbar.height + 1);

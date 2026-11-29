@@ -1,12 +1,15 @@
 const minimumPaneWidth = 100;
 const preferredRatio = split => parseFloat(split.style.getPropertyValue('--split-ratio'));
 const bounds = width => width > 0 ? Math.min(minimumPaneWidth / width, 0.5) : 0.5;
-const clamp = (ratio, width) => Math.max(bounds(width), Math.min(1 - bounds(width), ratio));
+function clamp(ratio, width, rightMinimum = minimumPaneWidth) {
+    const minimum = bounds(width), maximum = width > 0 ? Math.max(minimum, 1 - rightMinimum / width) : 0.5;
+    return Math.max(minimum, Math.min(maximum, ratio));
+}
 
-// Navigation owns visibility/column animation; the splitter owns a chosen width.
-function sidebarSize(split, width, columns = parseFloat(split.style.getPropertyValue('--sidebar-columns')) || 1) {
+// Reserve room for both authoring and playback beside the navigation panel.
+function sidebarSize(split, width) {
     const ratio = preferredRatio(split);
-    return width * clamp(Number.isFinite(ratio) ? ratio : columns * 200 / width, width);
+    return width * clamp(Number.isFinite(ratio) ? ratio : 200 / width, width, minimumPaneWidth * 2);
 }
 
 function initializeSplitters(document, { onChange = () => {}, resize = () => {}, translate = text => text } = {}) {
@@ -31,17 +34,16 @@ function initializeSplitters(document, { onChange = () => {}, resize = () => {},
             ? (entry.split.getBoundingClientRect().left - parent.left) / parent.width : 0.5;
     }
     function apply(entry) {
-        const width = entry.parent.getBoundingClientRect().width, ratio = clamp(current(entry), width);
+        const width = entry.parent.getBoundingClientRect().width, ratio = clamp(current(entry), width, entry.key === 'sidebar' ? minimumPaneWidth * 2 : minimumPaneWidth);
         entry.split.setAttribute('aria-valuemin', String(Math.round(bounds(width) * 100)));
-        entry.split.setAttribute('aria-valuemax', String(Math.round((1 - bounds(width)) * 100)));
+        entry.split.setAttribute('aria-valuemax', String(Math.round(clamp(1, width, entry.key === 'sidebar' ? minimumPaneWidth * 2 : minimumPaneWidth) * 100)));
         entry.split.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
         if (!visible(entry)) return;
         const left = entry.key === 'sidebar' && !Number.isFinite(preferredRatio(entry.split))
             ? `${sidebarSize(entry.split, width)}px` : `${ratio * 100}%`;
-        const right = `${(1 - ratio) * 100}%`;
-        entry.split.style.left = left; entry.right.style.left = left;
-        if (entry.key === 'sidebar') entry.left.style.width = left;
-        else entry.left.style.right = right;
+        if (entry.key === 'sidebar') {
+            entry.split.style.left = left; entry.right.style.left = left; entry.left.style.width = left;
+        } else entry.parent.style.setProperty('--editor-width', left);
     }
     function applyAll() { for (const entry of entries) apply(entry); resize(); }
     function layout() {
@@ -53,7 +55,7 @@ function initializeSplitters(document, { onChange = () => {}, resize = () => {},
         return result;
     }
     function choose(entry, value) {
-        entry.split.style.setProperty('--split-ratio', String(clamp(value, entry.parent.getBoundingClientRect().width)));
+        entry.split.style.setProperty('--split-ratio', String(clamp(value, entry.parent.getBoundingClientRect().width, entry.key === 'sidebar' ? minimumPaneWidth * 2 : minimumPaneWidth)));
         applyAll();
     }
     function finish(cancel = false) {

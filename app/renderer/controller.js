@@ -30,6 +30,7 @@ const i18n = require("./i18n.js");
 const { connectWebControls } = require("./webControls.js");
 const { createPreviewPane } = require('./previewPane.js');
 const { createAuthorStatus } = require('./authorStatus.js');
+const { createStoryMapView } = require('./storyMapView.js');
 
 let previewMode = 'debug';
 let paneSplitters, savedPaneLayout;
@@ -63,16 +64,20 @@ const webControls = connectWebControls({ setWebState(state) {
         return () => ipc.removeListener('web-state', handler);
     }
 }, error => alert(error.message));
+const storyMap = createStoryMapView({ document, getProject: () => InkProject.currentProject, editor: EditorView,
+    navigate(file, line) { InkProject.currentProject.showInkFile(file); EditorView.gotoLine(line); NavHistory.addStep(); }
+});
 window.addEventListener('unload', () => {
     webControls.dispose(); previewPane.dispose(); authorStatus.dispose();
-    paneSplitters?.dispose();
+    paneSplitters?.dispose(); storyMap.dispose();
 });
 
 InkProject.setEvents({
-    persistenceState: state => { authorStatus.setState(state); previewPane.setDirty(state.dirty); },
+    persistenceState: state => { authorStatus.setState(state); previewPane.setDirty(state.dirty); storyMap.refresh(); },
     recoveryAvailable: record => authorStatus.setRecovery(record),
     recoveryError: error => authorStatus.setRecoveryError(error),
     "newProject": (project) => {
+        storyMap.refresh();
         EditorView.focus();
         LiveCompiler.setProject(project);
         var filename = project.activeInkFile.filename();

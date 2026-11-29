@@ -18,7 +18,6 @@
   --ui-radius: 4px;
   --ui-space: 4px;
   --ui-titlebar-height: 0px;
-  --ui-toolbar-height: calc(40px + var(--ui-titlebar-height));
   --ui-status-height: 30px;
   --ui-problems-height: min(220px, 34vh);
 }

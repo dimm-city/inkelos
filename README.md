@@ -9,6 +9,7 @@
 ## Features
 
 - **Play as you write**: The play pane remembers the choices that you made, so when Inky recompiles, it fast-forwards to the last point you were at in the flow.
+- **Story Map**: Explore knots and stitches, edit properties and prose, and create or reconnect transitions visually. See the [Story Map guide](docs/story-map.md).
 - **Syntax highlighting**
 - **Ink completion**: Ctrl+Space suggests destinations after arrows, variables and functions in expressions, and vocabulary in prose. Suggestions include scoped parameters, local variables, qualified paths and callable signatures. The Auto-complete preference controls suggestions while typing.
 - **As-you-type error highlighting**. Inky is constantly compiling, allowing you to fix errors early.
@@ -17,7 +18,7 @@
 - **Support multi-file projects**: - Inky automatically infers your story's structure from the `INCLUDE` lines, meaning that there's no need for an additional project file. To create a new include file, simply type `INCLUDE yourfile.ink` where you want to include it.
 - **Export to JSON**: Although this isn't necessary if you're using the [ink-Unity-integration plugin](https://assetstore.unity.com/packages/tools/integration/ink-unity-integration-60055), Inky allows you to export to ink's compiled JSON format, which is especially useful in other ink runtime implementations, such as [inkjs](https://github.com/y-lohse/inkjs), for running **ink** on the web.
 - **File watching**: Modern text editors, including Inky, watch for changes to files on disk, so that if you change them it reflects those changes. This is especially helpful if you keep your **ink** in source control.
-- **Debug and Web preview**: Switch the right pane between the debugger and your selected web template. Each keeps its own playthrough; web preview updates when you save.
+- **Debug and Preview**: Switch the right pane between the debugger and your selected web template. Each keeps its own playthrough; web preview updates when you save.
 - **Unsaved-work recovery**: Restore the last completed recovery snapshot after an interruption, including untitled stories and included files.
 
 ## Web templates

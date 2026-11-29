@@ -1,6 +1,6 @@
 #preview-pane {
-  position: absolute;
-  inset: 0 0 0 50%;
+  position: relative;
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -8,13 +8,13 @@
   color: var(--ui-text);
 }
 .preview-modes {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ui-space);
   padding: 4px 8px;
   flex: 0 0 auto;
-  border-left: 1px solid var(--ui-border);
   align-content: flex-start;
   min-width: 0;
   -webkit-app-region: no-drag;
@@ -70,7 +70,7 @@
   flex-wrap: wrap;
 }
 .preview-actions {
-  position: relative;
+  position: static;
   justify-content: flex-start;
 }
 .preview-mode-switch {
@@ -103,9 +103,9 @@
 #web-status .web-options {
   position: absolute;
   top: calc(100% + 4px);
-  left: 0;
+  left: 8px;
   z-index: 20;
-  width: min(300px, calc(var(--ui-preview-width, 50vw) - 16px));
+  width: min(300px, calc(100% - 16px));
   padding: 4px;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);

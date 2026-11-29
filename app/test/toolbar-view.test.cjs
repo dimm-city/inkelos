@@ -44,11 +44,15 @@ test('navigation, diagnostics and preview actions live beside the task they cont
     assert.equal(document.querySelector('#toolbar .problems-toggle'), null, 'Problems belongs in the bottom status bar');
     assert(document.querySelector('#workspace-status .problems-toggle'));
     assert(document.querySelector('#workspace-status #compile-status'));
-    for (const name of ['step-back', 'rewind']) assert(document.querySelector('#toolbar .preview-modes .' + name));
+    for (const name of ['step-back', 'rewind']) assert(document.querySelector('#preview-pane .preview-modes .' + name));
     for (const name of ['web-template', 'browser-preview', 'web-export']) assert(document.querySelector('#web-status .' + name));
-    assert.equal(document.querySelector('#toolbar .story-toolbar__navigation').querySelectorAll('button').length, 4);
+    for (const name of ['nav-toggle', 'knot-toggle']) assert(document.querySelector('#navigation-toolbar .' + name));
+    for (const name of ['nav-back', 'nav-forward']) assert(document.querySelector('#toolbar .' + name));
+    assert.equal(document.querySelector('.author-mode-switch').querySelectorAll('[data-author-mode]').length, 2);
     assert(document.querySelector('#workspace-status #author-status'), 'File/save status belongs at the bottom');
-    assert.equal(document.querySelector('#preview-pane .preview-modes'), null, 'Preview content has no second toolbar');
+    assert.equal(document.querySelector('#toolbar').parentElement.id, 'author-pane');
+    assert.equal(document.querySelector('.preview-modes').parentElement.id, 'preview-pane');
+    assert.equal(document.querySelector('.preview-content .preview-modes'), null, 'Preview content has no second toolbar');
     const actions = document.querySelector('.preview-actions'), modes = document.querySelector('.preview-mode-switch');
     assert(actions.compareDocumentPosition(modes) & 4, 'Contextual actions precede the mode switch in keyboard order');
 });

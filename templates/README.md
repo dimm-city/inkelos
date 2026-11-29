@@ -37,7 +37,7 @@ templates as ZIP files. Extract the ZIP and locate the folder containing
    its browser tab, or enable [live browser preview](#live-browser-preview) for automatic updates. Use the same full export after changing templates or artwork.
 
 **Classic (built-in)** uses the original player without selecting a folder.
-The **Debug** pane keeps its existing presentation. **Web** previews the selected
+The **Debug** pane keeps its existing presentation. **Preview** previews the selected
 template inside Inky; **Open in browser** opens the same local preview separately.
 
 Installing a template does not run installation scripts. Preview runs the template
@@ -49,10 +49,10 @@ Browser saves depend on the player, compiled content and file location.
 
 ## Live browser preview
 
-Select **Web** above the right pane to preview the selected template in Inky.
+Select **Preview** above the right pane to preview the selected template in Inky.
 The first selection starts a local preview of the saved source without opening a
 browser or saving edits automatically. Save an untitled story first. **Debug** and
-**Web** keep independent playthroughs; switching modes does not transfer progress.
+**Preview** keep independent playthroughs; switching modes does not transfer progress.
 Use **Web options → Open in browser**, also available in File, to open the preview externally.
 Preview messages share the bottom status bar with compile and file status.
 
@@ -64,12 +64,12 @@ save the project to resume preview updates.
 
 Preview uses a private temporary export served only on this computer. It does
 not change your publishing folder or export preferences. Closing the project stops
-the server and removes its temporary files. Switching back to Debug keeps Web alive
+the server and removes its temporary files. Switching back to Debug keeps Preview alive
 so its playthrough is retained. Preview starts only when requested in each project
 session. It does not enable LAN/phone
 access or watch template HTML, CSS, JavaScript or artwork. Changing the selected
 template rebuilds and reloads the preview. **Rewind** remains available in both
-modes: it restarts Debug or reloads Web without changing the other playthrough.
+modes: it restarts Debug or reloads Preview without changing the other playthrough.
 A web template may restore its own browser save when reloaded.
 After editing template assets, save the project to rebuild the temporary export,
 then use **Rewind** or refresh the external browser to load those assets.

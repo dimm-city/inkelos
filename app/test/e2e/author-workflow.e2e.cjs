@@ -35,7 +35,7 @@ async function menu(label) {
 // Legacy fixtures predate the toolbar. Current UI presence is covered by the DOM contract tests.
 async function webAction(selector, nativeLabel, nativeId) {
     if (await page.locator(selector).count()) {
-        await page.getByRole('button', { name: 'Web', exact: true }).click();
+        await page.getByRole('button', { name: 'Preview', exact: true }).click();
         await page.locator('#web-status summary').click();
         return page.locator(selector).click();
     }

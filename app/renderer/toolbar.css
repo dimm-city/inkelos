@@ -19,23 +19,17 @@ h1.title {
 .win32 h1.title, .linux h1.title {
   display: none;
 }
-#toolbar {
-  position: absolute;
-  top: 0;
-  width: 100%;
-  min-height: calc(40px + var(--ui-titlebar-height));
+.pane-toolbar {
+  flex: 0 0 auto;
+  min-height: 40px;
   box-sizing: border-box;
-  padding: var(--ui-titlebar-height) 0 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--ui-preview-width, 50%);
-  align-items: start;
   background: var(--ui-toolbar);
   border-bottom: 1px solid var(--ui-border);
   color: var(--ui-text);
-  z-index: 50;
   user-select: none;
   -webkit-app-region: drag;
   font: 12px system-ui, sans-serif;
+  z-index: 20;
 }
 #toolbar .story-toolbar__navigation {
   display: flex;
@@ -46,7 +40,7 @@ h1.title {
   padding: 4px 8px;
   min-width: 0;
 }
-#toolbar .button, #workspace-status .button {
+.pane-toolbar .button, #workspace-status .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -65,21 +59,21 @@ h1.title {
   white-space: nowrap;
   -webkit-app-region: no-drag;
 }
-#toolbar .button:hover, #workspace-status .button:hover {
+.pane-toolbar .button:hover, #workspace-status .button:hover {
   background: var(--ui-hover);
 }
-#toolbar [hidden] {
+.pane-toolbar [hidden] {
   display: none;
 }
-#toolbar .button.selected, #workspace-status .button.selected {
+.pane-toolbar .button.selected, #workspace-status .button.selected {
   background: var(--ui-selected);
   border-color: var(--ui-border);
 }
-#toolbar .button:focus-visible, #workspace-status .button:focus-visible {
+.pane-toolbar .button:focus-visible, #workspace-status .button:focus-visible {
   outline: 2px solid var(--ui-focus);
   outline-offset: -2px;
 }
-#toolbar .button .icon {
+.pane-toolbar .button .icon {
   font-size: 15px;
   color: inherit;
 }
@@ -120,3 +114,9 @@ h1.title {
 #compile-status {
   white-space: nowrap;
 }
+
+.author-mode-switch { max-width: 100%; flex-wrap: wrap; display: flex; margin-left: auto; gap: 0; }
+#toolbar .author-mode-switch button { border: 1px solid var(--ui-border); border-radius: 0; }
+#toolbar .author-mode-switch button:first-child { border-radius: 4px 0 0 4px; }
+#toolbar .author-mode-switch button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+#toolbar .author-mode-switch button[aria-pressed="true"] { background: var(--ui-selected); }

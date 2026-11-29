@@ -44,6 +44,3 @@
   outline-offset: 1px;
 }
 #author-status [hidden] { display: none; }
-#main {
-  top: var(--ui-toolbar-height);
-}

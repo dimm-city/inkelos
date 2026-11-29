@@ -24,3 +24,10 @@
 .window.pane-resizing,
 .window.pane-resizing * { cursor: col-resize !important; user-select: none !important; }
 .window.pane-resizing iframe { pointer-events: none; }
+
+.twopane > .split {
+  position: relative;
+  inset: auto;
+  flex: 0 0 1px;
+  align-self: stretch;
+}

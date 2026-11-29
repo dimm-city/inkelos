@@ -5,17 +5,6 @@ function createPreviewPane(root, events, translate = value => value) {
     const debug = root.querySelector('#player');
     const web = root.querySelector('#web-preview');
     const status = root.ownerDocument.querySelector('.preview-status');
-    const toolbar = modes.closest('#toolbar');
-    const surface = root.closest('.window');
-    // The actual pane width includes sidebar visibility, user sizing and window resizing.
-    // Share it with the header rather than maintaining a second split ratio.
-    const measure = () => {
-        surface.style.setProperty('--ui-preview-width', root.getBoundingClientRect().width + 'px');
-        surface.style.setProperty('--ui-toolbar-height', toolbar.getBoundingClientRect().height + 'px');
-    };
-    const Observer = root.ownerDocument.defaultView.ResizeObserver;
-    const observer = Observer ? new Observer(measure) : null;
-    if (observer) { observer.observe(root); observer.observe(toolbar); measure(); }
     let state = { previewMode: 'debug', previewStatus: 'off', previewUrl: null }, dirty = false;
     const subscriptions = [];
     for (const button of modes.querySelectorAll('[data-preview-mode]')) {
@@ -58,7 +47,7 @@ function createPreviewPane(root, events, translate = value => value) {
         },
         setDirty(value) { dirty = !!value; render(); },
         restart() { if (state.previewUrl) frame.src = state.previewUrl; },
-        dispose() { if (observer) observer.disconnect(); for (const unsubscribe of subscriptions.splice(0)) unsubscribe(); }
+        dispose() { for (const unsubscribe of subscriptions.splice(0)) unsubscribe(); }
     };
 }
 

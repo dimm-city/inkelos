@@ -1,0 +1,110 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const { _electron } = require('playwright-core');
+const { closeElectron } = require('./electron-lifecycle.cjs');
+const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
+const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+const story = '# title: Night market\nINCLUDE market.ink\n-> start\n=== start ===\nRain falls on the square.\n* [Visit market]\n    -> shop\n* [Go home]\n    -> home\n=== home ===\nYou are home.\n-> END\n';
+
+describe('Svelte Story Map in the real app', function() {
+    this.timeout(60000);
+    it('owns three panel toolbars, edits text and structural properties, and preserves preview and source history', async function() {
+        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'inky-story-map-e2e-'));
+        const filename = path.join(root, 'story.ink');
+        let app, page; const errors = [];
+        const launch = async (marketText = 'The market glows.') => {
+            const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+            app = await _electron.launch({
+                executablePath: path.resolve(process.env.INKY_EXECUTABLE || process.env.ELECTRON_EXECUTABLE || require('electron')),
+                args: [...(process.env.INKY_EXECUTABLE ? [] : [path.join(sourceRoot, 'app/main-process/main.js')]),
+                    ...(process.platform === 'linux' ? ['--ozone-platform=x11'] : []), '--disable-gpu', '--user-data-dir=' + path.join(root, 'profile')],
+                env, cwd: sourceRoot, chromiumSandbox: true
+            });
+            const initial = await app.firstWindow(); await initial.waitForFunction(() => document.querySelector('.cm-content'));
+            const opened = app.waitForEvent('window');
+            await app.evaluate(({ dialog, Menu }, filename) => {
+                dialog.showMessageBox = async () => ({ response: 0 }); dialog.showOpenDialogSync = () => [filename];
+                const item = Menu.getApplicationMenu().items.find(item => item.label.replace('&', '') === 'File').submenu.items.find(item => item.label === 'Open...');
+                setImmediate(() => item.click());
+            }, filename);
+            page = await opened; page.on('pageerror', error => errors.push(error.message)); page.setDefaultTimeout(8000);
+            await page.waitForFunction(() => require('./inkProject').InkProject.currentProject?.ready && require('./inkProject').InkProject.currentProject.files.length === 2);
+            await (await app.browserWindow(initial)).evaluate(window => window.hide());
+            const size = await (await app.browserWindow(page)).evaluate(window => { window.setSize(1500, 950); window.focus(); return window.getContentSize(); });
+            await page.waitForFunction(([w,h])=>innerWidth===w && innerHeight===h,size);
+            for(const [header,panel] of [['navigation-toolbar','.sidebar'],['toolbar','#author-pane'],['preview-toolbar','#preview-pane']]) {
+                assert.equal(await page.locator('#'+header).evaluate((el,panel)=>el.parentElement.matches(panel),panel),true);
+            }
+            await page.getByRole('button',{name:'Preview',exact:true}).click();
+            const frame=page.frameLocator('#web-preview iframe');
+            await frame.getByText('Visit market',{exact:true}).click();await frame.getByText(marketText,{exact:true}).waitFor();
+            await frame.locator('body').evaluate(()=>{window.storyMapPreviewNonce=123});
+            const bounds = await page.locator('#preview-pane').boundingBox();
+            await page.getByRole('button',{name:'Visual',exact:true}).click();
+            await page.locator('.svelte-flow__node[data-id="story.ink#start"]').waitFor();
+            assert(await page.locator('.preview-modes').isVisible());assert.deepEqual(await page.locator('#preview-pane').boundingBox(),bounds);
+            await page.getByRole('button',{name:'Outline',exact:true}).click();await page.locator('#knot-stitch-wrapper').waitFor({state:'visible'});
+            assert.equal(await page.locator('#file-nav-wrapper').isVisible(),false);
+            await page.getByRole('button',{name:'Files',exact:true}).click();
+            await page.getByRole('button',{name:'Source',exact:true}).click();await page.getByRole('button',{name:'Visual',exact:true}).click();
+            assert.equal(await frame.locator('body').evaluate(()=>window.storyMapPreviewNonce),123);
+            await frame.getByText(marketText,{exact:true}).waitFor();
+            await page.getByRole('button',{name:'Debug',exact:true}).click();assert(await page.locator('#story-map-workspace').isVisible());
+        };
+        const value = () => page.evaluate(() => require('./editorView').EditorView.getValue());
+        const contains = text => page.waitForFunction(text=>require('./editorView').EditorView.getValue().includes(text),text);
+        const close = async()=>{const button=page.getByRole('button',{name:'Back to map',exact:true});if(await button.isVisible())await button.click();};
+        const card = id => page.locator('.svelte-flow__node[data-id="'+id+'"]');
+        const select = async id=>{await close();await card(id).click();};
+        const undoSource = async()=>{await page.getByRole('button',{name:'Source',exact:true}).click();await page.locator('#editor .cm-content').focus();await page.keyboard.press(modifier+'+z');await page.getByRole('button',{name:'Visual',exact:true}).click();};
+        const selectSourceText = text=>page.evaluate(text=>{
+            const {EditorView}=require('@codemirror/view');const view=EditorView.findFromDOM(document.querySelector('#editor .cm-editor'));
+            const from=view.state.doc.toString().indexOf(text);if(from<0)throw Error('Missing source '+text);
+            view.dispatch({selection:{anchor:from,head:from+text.length},effects:EditorView.scrollIntoView(from)});view.focus();
+        },text);
+        const drag=async(from,to)=>{const a=await from.boundingBox(),b=await to.boundingBox();assert(a&&b);await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:16});await page.mouse.up();};
+        try {
+            await fs.writeFile(filename,story);await fs.writeFile(path.join(root,'market.ink'),'=== shop ===\nThe market glows.\n-> END\n');await launch();
+            assert.equal(await fs.readFile(filename,'utf8'),story);
+            await select('market.ink#shop');
+            assert.equal(await page.getByLabel('Section name',{exact:true}).inputValue(),'shop');
+            const text=page.getByRole('textbox',{name:'Text content',exact:true});
+            assert.equal((await text.textContent()).trim(),'The market glows.');assert.equal(await page.locator('#editor').isVisible(),false,'Visual mode must not show the full source editor');
+            await text.focus();await page.keyboard.press(modifier+'+a');await page.keyboard.type('A blue lantern glows.');await contains('=== shop ===\nA blue lantern glows.\n-> END');
+            await page.keyboard.press(modifier+'+z');await contains('The market glows.');
+            await page.keyboard.press(modifier+'+Shift+Z');await contains('A blue lantern glows.');
+            await select('story.ink#start');await close();
+            await page.getByRole('button',{name:'Edit connection to shop',exact:true}).click();
+            await page.getByLabel('Connection destination',{exact:true}).selectOption('story.ink#home');await contains('* [Visit market]\n    -> home');
+            await undoSource();await contains('* [Visit market]\n    -> shop');
+            const viewport=await page.locator('.svelte-flow__viewport').getAttribute('style');
+            await page.getByRole('button',{name:'Source',exact:true}).click();await selectSourceText('-> shop');await page.keyboard.type('-> home');await page.getByRole('button',{name:'Visual',exact:true}).click();
+            await page.waitForFunction(()=>[...document.querySelectorAll('.svelte-flow__edge-label button')].filter(el=>el.textContent==='home').length===2);
+            assert.equal(await page.locator('.svelte-flow__viewport').getAttribute('style'),viewport);await undoSource();
+            await page.getByRole('button',{name:'Edit connection to shop',exact:true}).click();await close();
+            await drag(page.locator('.svelte-flow__edgeupdater-target'),card('story.ink#home').locator('.svelte-flow__handle.target'));
+            await contains('* [Visit market]\n    -> home');await undoSource();
+            await drag(card('story.ink#start').locator('.svelte-flow__handle.source'),card('story.ink#home').locator('.svelte-flow__handle.target'));
+            await page.getByLabel('Choice text',{exact:true}).fill('Return home');await page.getByRole('button',{name:'Add connection',exact:true}).click();await contains('* [Return home]\n    -> home');
+            await page.getByRole('button',{name:'Save',exact:true}).click();await page.waitForFunction(filename=>require('fs').readFileSync(filename,'utf8').includes('* [Return home]'),filename);await close();
+            const position=await card('story.ink#start').locator('header').boundingBox();await page.mouse.move(position.x+40,position.y+15);await page.mouse.down();await page.mouse.move(position.x+85,position.y+55,{steps:8});await page.mouse.up();
+            const settings=filename.replace('.ink','.settings.json');await page.waitForFunction(settings=>{try{return !!JSON.parse(require('fs').readFileSync(settings,'utf8')).storyMap.positions['story.ink#start']}catch{return false}},settings);
+            const saved=JSON.parse(await fs.readFile(settings,'utf8')).storyMap.positions;
+            await page.locator('#player .innerText.active').getByText('Return home',{exact:true}).click();await page.locator('#player .innerText.active').getByText('You are home.',{exact:true}).waitFor();
+            await closeElectron(app);app=null;await launch('A blue lantern glows.');
+            const transform=await card('story.ink#start').evaluate(el=>el.style.transform);const coordinates=transform.match(/translate\(([-\d.]+)px, ([-\d.]+)px\)/).slice(1).map(Number);
+            assert(Math.abs(coordinates[0]-saved['story.ink#start'].x)<0.01&&Math.abs(coordinates[1]-saved['story.ink#start'].y)<0.01);
+            await page.getByRole('button',{name:'New knot',exact:true}).click();await page.getByLabel('New knot name',{exact:true}).fill('bonus');await page.getByRole('button',{name:'Create knot',exact:true}).click();await contains('=== bonus ===');
+            await page.getByLabel('Section name',{exact:true}).fill('epilogue');await page.getByLabel('Section name',{exact:true}).press('Tab');await contains('=== epilogue ===');
+            await page.getByRole('textbox',{name:'Text content',exact:true}).focus();await page.keyboard.press(modifier+'+z');await contains('=== bonus ===');
+            assert.equal(await page.getByRole('textbox',{name:'Text content',exact:true}).evaluate(el=>el===document.activeElement),true,'Undo must preserve text editor focus: '+await page.evaluate(()=>document.activeElement.outerHTML.slice(0,300)));
+            await page.keyboard.press(modifier+'+Shift+Z');await contains('=== epilogue ===');
+            await page.getByRole('button',{name:'Connect…',exact:true}).click();await page.getByLabel('New connection destination',{exact:true}).selectOption('story.ink#home');await page.getByLabel('New connection type',{exact:true}).selectOption('divert');await page.getByRole('button',{name:'Add connection',exact:true}).click();await contains('Write your story here.\n-> home');
+            await page.getByRole('button',{name:'Save',exact:true}).click();await page.waitForFunction(()=>!require('./inkProject').InkProject.currentProject.hasUnsavedChanges);assert.deepEqual(errors,[]);
+            if(process.env.INKY_TEST_ARTIFACTS){await fs.mkdir(process.env.INKY_TEST_ARTIFACTS,{recursive:true});await page.screenshot({path:path.join(process.env.INKY_TEST_ARTIFACTS,'story-map.png')});}
+        }catch(error){if(page&&process.env.INKY_TEST_ARTIFACTS){await fs.mkdir(process.env.INKY_TEST_ARTIFACTS,{recursive:true});await page.screenshot({path:path.join(process.env.INKY_TEST_ARTIFACTS,'story-map-failure.png')});}error.message+='\nRenderer errors: '+errors.join('; ');throw error;}
+        finally{if(app)await closeElectron(app,async()=>{for(const window of app.windows())await window.evaluate(()=>{const p=require('./inkProject').InkProject.currentProject;if(p)p.hasUnsavedChanges=false;}).catch(()=>{});});await fs.rm(root,{recursive:true,force:true});}
+    });
+});

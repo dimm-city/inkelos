@@ -39,7 +39,7 @@ describe('accessible pane sizing in the real app', function() {
             });
             await page.waitForFunction(([width, height]) => window.innerWidth === width && window.innerHeight === height, contentSize);
             if (!await page.locator('#file-nav-wrapper').isVisible()) await page.locator('.nav-toggle').click();
-            if (await page.locator('#knot-stitch-wrapper').isVisible()) await page.locator('.knot-toggle').click();
+            await page.locator('.nav-toggle').click();
             await page.locator('.sidebar').waitFor({ state: 'visible' });
             await page.waitForFunction(() => !window.jQuery('.sidebar,.twopane,#main > .split').is(':animated'));
         };
@@ -58,7 +58,7 @@ describe('accessible pane sizing in the real app', function() {
             await fs.mkdir(path.join(root, 'project'));
             await fs.writeFile(path.join(root, 'project', 'story.ink'), story); await launch();
             await aligned();
-            await page.getByRole('button', { name: 'Web', exact: true }).click();
+            await page.getByRole('button', { name: 'Preview', exact: true }).click();
             const frame = page.frameLocator('#web-preview iframe');
             await frame.getByText('Enter', { exact: true }).click();
             await frame.getByText('Coins: 7.', { exact: true }).waitFor();
@@ -83,8 +83,8 @@ describe('accessible pane sizing in the real app', function() {
             const saved = JSON.parse(await fs.readFile(prefs, 'utf8')).paneLayout;
             await aligned();
             assert.equal(await frame.locator('body').evaluate(() => window.splitterNonce), 123);
-            await page.locator('.nav-toggle').click(); await page.locator('.sidebar').waitFor({ state: 'hidden' });
-            await side.waitFor({ state: 'hidden' });
+            await page.locator('.knot-toggle').click(); await page.locator('#knot-stitch-wrapper').waitFor({state:'visible'});
+            assert(await page.locator('.sidebar').isVisible());
             await aligned();
             await frame.getByText('Coins: 7.', { exact: true }).waitFor();
             await page.locator('.nav-toggle').click(); await side.waitFor({ state: 'visible' });

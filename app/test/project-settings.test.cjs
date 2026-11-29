@@ -83,3 +83,17 @@ test('missing settings reset preferences and invalid web targets are rejected', 
     assert.throws(() => Settings.writeWebExport(main, { script: '../story.js' }));
     assert.equal(fs.existsSync(file), false);
 });
+
+test('Story Map positions round-trip without changing source or other settings', () => {
+    const { main, file } = fixture();
+    fs.writeFileSync(file, JSON.stringify({ instructionPrefix: '>>>', webExport: { template: null }, extra: 42 }));
+    const positions = { 'chapter.ink#shop': { x: 0, y: -150.5 } };
+    Settings.writeStoryMap(main, positions);
+    assert.deepEqual(Settings.storyMap(Settings.read(main)), positions);
+    assert.equal(Settings.read(main).extra, 42);
+    Settings.writeWebExport(main, { directory: null });
+    assert.deepEqual(Settings.storyMap(Settings.read(main)), positions);
+    const saved = fs.readFileSync(file, 'utf8');
+    assert.throws(() => Settings.writeStoryMap(main, { bad: { x: NaN, y: 0 } }), /position/i);
+    assert.equal(fs.readFileSync(file, 'utf8'), saved);
+});
