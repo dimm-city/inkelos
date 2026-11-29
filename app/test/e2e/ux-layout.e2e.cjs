@@ -47,11 +47,12 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                     window.previewView = load(previewSource).createPreviewPane(document.querySelector('#preview-pane'), { selectMode() {} });
                     window.previewView.setState({ previewMode: 'web', previewStatus: 'waiting' });
                 }, components);
-                await page.waitForFunction(() => {
+                const settleFooter = () => page.waitForFunction(() => {
                     const content = document.querySelector('.window-content');
                     const footer = document.querySelector('#workspace-status').getBoundingClientRect();
                     return Math.abs(parseFloat(getComputedStyle(content).getPropertyValue('--ui-status-height')) - footer.height) < 1;
                 });
+                await settleFooter();
                 const layout = await page.evaluate(() => {
                     const rect = element => { const { x, y, width, height, right, bottom } = element.getBoundingClientRect(); return { x, y, width, height, right, bottom }; };
                     const toolbar = document.querySelector('#toolbar');
@@ -111,6 +112,7 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                 });
                 await page.getByRole('button', { name: 'Restore', exact: true }).focus();
                 assert.notEqual(await page.getByRole('button', { name: 'Restore', exact: true }).evaluate(element => getComputedStyle(element).outlineStyle), 'none');
+                await settleFooter();
                 const conflictLayout = await page.evaluate(() => ({
                     mainTop: document.querySelector('#main').getBoundingClientRect().top,
                     mainBottom: document.querySelector('#main').getBoundingClientRect().bottom,

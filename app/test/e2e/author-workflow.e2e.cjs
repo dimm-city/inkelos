@@ -283,6 +283,10 @@ describe('packaged and development author workflows', function() {
         testStage = 'measuring stable pre-reload viewport';
         const saved = expectedReload = await settledEditorViewport();
         testStage = 'waiting for external source reload';
+        await page.evaluate(() => {
+            window.reloadedPlayReady = false;
+            require('electron').ipcRenderer.once('play-requires-input', () => { window.reloadedPlayReady = true; });
+        });
         await fs.writeFile(path.join(projectDir, 'chapter.ink'), longChapter.replace('Coins:', 'Balance:'));
         await page.waitForFunction(() => require('./editorView.js').EditorView.getValue().includes('Balance:'));
         testStage = 'checking restored cursor and scroll';
@@ -293,9 +297,12 @@ describe('packaged and development author workflows', function() {
         await page.waitForFunction(scroll => Math.abs(document.querySelector('#editor .cm-scroller').scrollTop - scroll) < 50, saved.scroll);
         testStage = 'checking reload undo and autocomplete preference';
         const reloaded = await value(); await page.keyboard.press(modifier + '+z'); assert.equal(await value(), reloaded);
+        await go(2, 'Balance: {co'.length);
         await page.keyboard.press('Control+Space');
         await page.locator('.cm-tooltip-autocomplete').waitFor({ timeout: 2000 });
         await page.keyboard.press('Escape');
+        testStage = 'waiting for recompiled play prompt';
+        await page.waitForFunction(() => window.reloadedPlayReady);
         testStage = 'playing reloaded story';
         await page.locator('#player .innerText.active p.choice a').filter({ hasText: 'Enter' }).click();
         await paintedText(page, 'Balance: 7.');
