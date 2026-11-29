@@ -14,7 +14,8 @@ Use the existing plain JavaScript modules; a framework migration is not required
   with a fresh scan when changing grammar behavior.
 - `inkIdentifiers.js` defines Ink's compiler-specific character ranges. Tests
   compare them with inkjs and representative native compilations; do not substitute
-  JavaScript's identifier rules.
+  JavaScript's identifier rules. The editor uses current Ink's shared grammar;
+  tests explicitly record the bundled compilers' differing kana support.
 - `InkFile` owns its document and symbols; `InkProject` owns files and its watcher.
   Subscriptions return disposers. Closing, replacing or removing a model must
   cancel its subscriptions and pending work without destroying the shared view.

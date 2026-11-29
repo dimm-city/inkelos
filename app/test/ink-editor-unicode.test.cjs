@@ -4,17 +4,21 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const { EditorState } = require('@codemirror/state');
 const { ensureSyntaxTree } = require('@codemirror/language');
 const { CompletionContext } = require('@codemirror/autocomplete');
 const { Compiler, InkParser } = require('inkjs/compiler/Compiler');
+const { Story } = require('inkjs');
 const { InkMode, tokenAt, inkFold } = require('../renderer/inkLanguage.js');
 const { InkDocument } = require('../renderer/inkDocument.js');
 const { InkFileSymbols } = require('../renderer/inkFileSymbols.js');
 const { inkCompleter } = require('../renderer/inkCompleter.js');
 
 const accepted = ['café', '门', 'Ωmega', 'Привет', '한국', 'Հայ', 'שלום', 'عربي', '2doors', 'x×', 'x\u05b0', 'x\u058f'];
-const rejected = ['123', 'cafe\u0301', 'हिन्दी', 'かな', 'a🦉', 'x\u0374', 'x\u0378', 'x\u0482', 'x\u0559'];
+const kana = ['かな', 'カナ', 'x\u3041', 'x\u3096', 'x\u30a0', 'x\u30fc'];
+const rejected = ['123', 'cafe\u0301', 'हिन्दी', 'a🦉', 'x\u0374', 'x\u0378', 'x\u0482', 'x\u0559',
+    'x\u3040', 'x\u3097', 'x\u3099', 'x\u309f', 'x\u30fd', 'x\u30ff'];
 const mode = new InkMode();
 const sourceFor = name => `VAR ${name} = 1\nValue: {${name}}.\n-> END\n`;
 const stateFor = source => EditorState.create({ doc: source, extensions: mode.extension });
@@ -23,37 +27,63 @@ function symbolsFor(source) {
     file.symbols = new InkFileSymbols(file, { includesChanged() {} }); file.symbols.parse();
     return file;
 }
-test('bundled native compilers and inkjs agree on representative accepted and rejected identifier names', function() {
+test('bundled compilers retain their documented identifier support and accepted JSON plays in inkjs', function() {
     this.timeout(20000);
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inky-unicode-'));
     const binary = { linux: 'inklecate_linux', darwin: 'inklecate_mac', win32: 'inklecate_win.exe' }[process.platform];
+    const artifacts = ['', 'inkjs-compatible'].map(variant => {
+        const filename = path.join(__dirname, '../main-process/ink', variant, binary);
+        return { variant: variant || 'native', filename, sha256: createHash('sha256').update(fs.readFileSync(filename)).digest('hex') };
+    });
+    const report = { platform: process.platform, runtimeInkVersion: Story.inkVersionCurrent,
+        artifacts: artifacts.map(({ variant, sha256 }) => ({ variant, sha256 })), names: [] }, failures = [];
     try {
-        for (const [names, expected] of [[accepted, true], [rejected, false]]) for (const name of names) {
+        for (const [names, expected] of [[accepted, true], [rejected, false], [kana, false]]) for (const name of names) {
             const source = sourceFor(name), compiler = new Compiler(source, { errorHandler() {} });
-            let story; try { story = compiler.Compile(); } catch (error) { assert(!expected, `${name}: ${error.message}`); }
-            assert.equal(compiler.errors.length === 0, expected, `inkjs ${name}`);
-            if (expected) assert(story.ContinueMaximally().includes('Value: 1.'));
+            const result = { name, inkjs: {}, native: [] }; report.names.push(result);
+            let story; try { story = compiler.Compile(); } catch (error) { result.inkjs.exception = error.message; }
+            result.inkjs.accepted = !!story && compiler.errors.length === 0;
+            result.inkjs.errors = compiler.errors;
+            if (result.inkjs.accepted !== expected) failures.push(`inkjs ${name}: expected ${expected}`);
+            if (result.inkjs.accepted && !story.ContinueMaximally().includes('Value: 1.')) failures.push(`inkjs ${name}: incorrect output`);
             fs.writeFileSync(path.join(root, 'story.ink'), source);
-            for (const variant of ['', 'inkjs-compatible']) {
+            for (const artifact of artifacts) {
                 const output = path.join(root, 'story.json'); fs.rmSync(output, { force: true });
-                const result = spawnSync(path.join(__dirname, '../main-process/ink', variant, binary),
+                const run = spawnSync(artifact.filename,
                     ['-o', output, path.join(root, 'story.ink')], { encoding: 'utf8', timeout: 5000 });
-                assert.ifError(result.error);
-                assert.equal(result.status === 0 && fs.existsSync(output), expected, `${variant || 'native'} ${name}: ${result.stdout}`);
+                const compiled = { variant: artifact.variant, accepted: run.status === 0 && fs.existsSync(output),
+                    status: run.status, diagnostics: run.stdout + run.stderr, error: run.error?.message };
+                result.native.push(compiled);
+                // The bundled macOS artifact has current Ink's kana tables. The
+                // Linux/Windows binaries and inkjs 2.4 compiler predate them.
+                const nativeExpected = expected || (kana.includes(name) && process.platform === 'darwin');
+                if (run.error || compiled.accepted !== nativeExpected) failures.push(`${artifact.variant} ${name}: expected ${nativeExpected}`);
+                if (compiled.accepted) try {
+                    const json = JSON.parse(fs.readFileSync(output, 'utf8').replace(/^\uFEFF/, ''));
+                    compiled.inkVersion = json.inkVersion;
+                    compiled.runtimeOutput = new Story(json).ContinueMaximally();
+                    if (!compiled.runtimeOutput.includes('Value: 1.')) failures.push(`${artifact.variant} ${name}: incorrect runtime output`);
+                } catch (error) { failures.push(`${artifact.variant} ${name}: ${error.message}`); }
             }
         }
+        if (process.env.INKY_TEST_ARTIFACTS) {
+            fs.mkdirSync(process.env.INKY_TEST_ARTIFACTS, { recursive: true });
+            fs.writeFileSync(path.join(process.env.INKY_TEST_ARTIFACTS, `identifier-compilers-${process.platform}.json`), JSON.stringify(report, null, 2));
+        }
+        assert.deepEqual(failures, [], JSON.stringify(report, null, 2));
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
-test('shared identifier characters match the installed compiler BMP table including its exclusions', () => {
+test('shared identifier characters match the compiler BMP table plus current Ink kana ranges exactly', () => {
     const { identifier } = require('../renderer/inkIdentifiers.js');
     const pattern = new RegExp(`^${identifier}$`), characters = new InkParser('').identifierCharSet.set;
     for (let point = 0; point <= 0xffff; point++) {
         const character = String.fromCharCode(point);
-        assert.equal(pattern.test(`x${character}x`), characters.has(character), `U+${point.toString(16)}`);
+        const currentInkKana = (point >= 0x3041 && point <= 0x3096) || (point >= 0x30a0 && point <= 0x30fc);
+        assert.equal(pattern.test(`x${character}x`), characters.has(character) || currentInkKana, `U+${point.toString(16)}`);
     }
 });
 test('accepted names are whole declaration symbols; rejected and purely numeric names are never whole symbols', () => {
-    for (const [names, expected] of [[accepted, true], [rejected, false]]) for (const name of names) {
+    for (const [names, expected] of [[[...accepted, ...kana], true], [rejected, false]]) for (const name of names) {
         const file = symbolsFor(sourceFor(name));
         try {
             assert.equal([...mode.tokens(file.getValue())].some(token => token.type === 'var-decl.name' && token.value === name), expected, name);
@@ -92,6 +122,23 @@ test('Unicode completion replaces a whole dotted target or variable and keeps it
             assert(result.validFor.test(source.slice(from)));
             assert(!result.validFor.test('cafe\u0301')); assert(!result.validFor.test('a🦉'));
         }
+    } finally { inkCompleter.inkFiles = previous; file.symbols.dispose(); file.document.dispose(); }
+});
+test('current Ink kana names retain flow positions, folds, target completion and incremental highlighting', () => {
+    const source = '-> かな.カナ\n=== かな ===\n= カナ\nA story.\n-> END';
+    const file = symbolsFor(source), previous = inkCompleter.inkFiles; inkCompleter.inkFiles = [file];
+    try {
+        const knot = file.symbols.getSymbols()['かな'], stitch = knot.innerSymbols['カナ'];
+        assert.equal(knot.row, 1); assert.equal(knot.column, 4); assert.equal(stitch.row, 2); assert.equal(stitch.column, 2);
+        assert.equal(file.symbols.symbolAtPos({ row: 3, column: 0 }), stitch);
+        let state = stateFor(source);
+        assert.equal(tokenAt(state, 5).value, 'かな.カナ');
+        assert.deepEqual(inkFold(state, state.doc.line(2).from), { from: state.doc.line(2).to, to: state.doc.line(5).to });
+        const prefix = '-> かな.カ', result = inkCompleter.complete(new CompletionContext(stateFor(prefix), prefix.length, false));
+        assert.equal(result.from, 3); assert(result.options.some(option => option.label === 'かな.カナ')); assert(result.validFor.test('かな.カ'));
+        state = state.update({ changes: { from: source.indexOf('かな'), to: source.indexOf('かな') + 2, insert: 'ぁゖ' } }).state;
+        assert.equal(tokenAt(state, 5).value, 'ぁゖ.カナ');
+        assert.equal(tokenAt(state, 5).value, tokenAt(stateFor(state.doc.toString()), 5).value);
     } finally { inkCompleter.inkFiles = previous; file.symbols.dispose(); file.document.dispose(); }
 });
 test('source navigation resolves dotted Unicode targets to the original file, row and column', () => {
