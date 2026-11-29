@@ -41,6 +41,7 @@ jobs:
         if: runner.os != 'Linux'
         run: npx playwright-core install chromium
       - name: Author workflows (Linux)
+        timeout-minutes: 5
         if: runner.os == 'Linux'
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome
@@ -51,6 +52,7 @@ jobs:
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
           xvfb-run -a npm run test:e2e
       - name: Author workflows
+        timeout-minutes: 5
         if: runner.os != 'Linux'
         run: npm run test:e2e
       - name: Build native package
@@ -62,6 +64,7 @@ jobs:
             Windows) npm run build-package -- win64 ;;
           esac
       - name: Packaged author workflows
+        timeout-minutes: 5
         shell: bash
         run: |
           case "$RUNNER_OS" in

@@ -11,7 +11,8 @@ describe('embedded Debug and Web author workflow', function() {
         const root = await fs.mkdtemp(path.join(os.tmpdir(), 'inky-embedded-test-'));
         let app, page;
         try {
-            const filename = path.join(root, 'story.ink');
+            const filename = path.join(root, 'project', 'story.ink');
+            await fs.mkdir(path.dirname(filename));
             await fs.writeFile(filename, story);
             const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
             app = await _electron.launch({

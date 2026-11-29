@@ -31,7 +31,7 @@ describe('accessible pane sizing in the real app', function() {
                 const item = Menu.getApplicationMenu().items.find(item => item.label.replace('&', '') === 'File')
                     .submenu.items.find(item => item.label === 'Open...');
                 setImmediate(() => item.click());
-            }, path.join(root, 'story.ink'));
+            }, path.join(root, 'project', 'story.ink'));
             page = await opened; page.on('pageerror', error => errors.push(error.message));
             await page.waitForFunction(() => require('./inkProject.js').InkProject.currentProject?.ready);
             await (await app.browserWindow(page)).evaluate(window => { window.setSize(1100, 760); window.focus(); });
@@ -46,7 +46,8 @@ describe('accessible pane sizing in the real app', function() {
             return { sidebar: (panes.left - main.left) / main.width, editor: (split.left - panes.left) / panes.width };
         });
         try {
-            await fs.writeFile(path.join(root, 'story.ink'), story); await launch();
+            await fs.mkdir(path.join(root, 'project'));
+            await fs.writeFile(path.join(root, 'project', 'story.ink'), story); await launch();
             await page.getByRole('button', { name: 'Web', exact: true }).click();
             const frame = page.frameLocator('#web-preview iframe');
             await frame.getByText('Enter', { exact: true }).click();
