@@ -17,7 +17,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     env:
-      INKY_TEST_ARTIFACTS: ${{ runner.temp }}/inky-e2e-artifacts
+      INKY_TEST_ARTIFACTS: ${{ github.workspace }}/.scratch/inky-e2e-artifacts
     defaults:
       run:
         working-directory: app
@@ -67,4 +67,4 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: e2e-${{ runner.os }}
-          path: ${{ runner.temp }}/inky-e2e-artifacts
+          path: ${{ github.workspace }}/.scratch/inky-e2e-artifacts
