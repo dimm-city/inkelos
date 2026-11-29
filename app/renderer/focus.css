@@ -1,7 +1,7 @@
 .window.focus #main,
 .window.focus #editor,
 .window.focus #toolbar,
-.window.focus #editor .ace_gutter-layer,
+.window.focus #editor .cm-gutters,
 .window.focus .split {
     background-color: #181818;
 }
@@ -68,27 +68,22 @@
 }
 
 
-.window.focus .ace_editor .ace_marker-layer .ace_selection {
+.window.focus .cm-editor .cm-selectionBackground {
     background-color: #444;
 }
 
-.window.focus .ace_editor .ace_marker-layer .ace_selected-word {
+.window.focus .cm-editor .cm-selectionMatch {
     background-color: #999;
     border-color: #dedede;
 }
 
 .window.focus #editor,
 .window.focus #player,
-.window.focus .ace_editor .ace_cursor {
+.window.focus .cm-editor .cm-cursor {
     /*color: #f0f0f0; */
     color: #faf1c6;
 }
-
-.window.focus .ace_editor .ace_indent-guide {
-    opacity: .1;
-}
-
-.window.focus .ace_editor .ace_marker-layer .ace_active-line {
+.window.focus .cm-editor .cm-activeLine {
     background-color: rgba(255, 255, 255, 0.05);
 }
 
@@ -100,51 +95,51 @@
     color: #999;
 }
 
-.window.focus #editor .ace-error {
+.window.focus #editor .ink-error {
     background: #580000
 }
 
-.window.focus #editor .ace_todo,
-.window.focus #editor .ace-todo {
+.window.focus #editor .ink_todo,
+.window.focus #editor .ink-todo {
     background: #5f6238;
     color:  #444;
 }
 
-.window.focus #editor .ace_warning,
-.window.focus #editor .ace-warning {
+.window.focus #editor .ink_warning,
+.window.focus #editor .ink-warning {
     background: #0f3553;
 }
 
-.window.focus .ace_editor span.ace_flow.ace_declaration,
-.window.focus .ace_editor span.ace_divert,
-.window.focus .ace_editor span.ace_choice.ace_label,
-.window.focus .ace_editor span.ace_gather.ace_label,
-.window.focus .ace_editor span.ace_glue,
-.window.focus .ace_editor span.ace_include,
-.window.focus .ace_editor span.ace_external {
+.window.focus .cm-editor span.ink_flow.ink_declaration,
+.window.focus .cm-editor span.ink_divert,
+.window.focus .cm-editor span.ink_choice.ink_label,
+.window.focus .cm-editor span.ink_gather.ink_label,
+.window.focus .cm-editor span.ink_glue,
+.window.focus .cm-editor span.ink_include,
+.window.focus .cm-editor span.ink_external {
     color: #434f53;
 }
 
-.window.focus .ace_editor span.ace_choice.ace_bullets,
-.window.focus .ace_editor span.ace_choice.ace_weaveBracket,
-.window.focus .ace_editor span.ace_gather.ace_bullets {
+.window.focus .cm-editor span.ink_choice.ink_bullets,
+.window.focus .cm-editor span.ink_choice.ink_weaveBracket,
+.window.focus .cm-editor span.ink_gather.ink_bullets {
     color:  #535353;
 }
 
-.window.focus .ace_editor span.ace_var-decl,
-.window.focus .ace_editor span.ace_list-decl {
+.window.focus .cm-editor span.ink_var-decl,
+.window.focus .cm-editor span.ink_list-decl {
     color: #535353;
 }
-.window.focus .ace_editor span.ace_logic:not(.ace_innerContent) {
+.window.focus .cm-editor span.ink_logic:not(.ink_innerContent) {
     color: #535353;
 }
 
-.window.focus #main.hideTags .ace_editor span.ace_tag {
+.window.focus #main.hideTags .cm-editor span.ink_tag {
     color: #535353;
 }
 
 /* Custom instructions, e.g. >>> */
-.window.focus .ace_editor span.ace_customInstruction {
+.window.focus .cm-editor span.ink_customInstruction {
     color: #5f4c4c;
 }
 

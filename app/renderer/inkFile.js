@@ -7,8 +7,7 @@ const mkdirp = require('mkdirp');
 
 const InkFileSymbols = require("./inkFileSymbols.js").InkFileSymbols;
 
-const Document = ace.require('ace/document').Document;
-const EditSession = ace.require('ace/edit_session').EditSession;
+const { InkDocument } = require("./inkDocument.js");
 
 var fileIdCounter = 0;
 
@@ -57,8 +56,7 @@ function InkFile(anyPath, mainInkFile, isBrandNew, inkMode, events) {
             + "- They lived happily ever after.\n"
             + "    -> END\n"
     }
-    this.aceDocument = new Document(initialContent);
-    this.aceSession = null;
+    this.document = new InkDocument(initialContent, inkMode);
 
     this.includes = [];
 
@@ -97,7 +95,7 @@ function InkFile(anyPath, mainInkFile, isBrandNew, inkMode, events) {
         }
     });
     
-    this.aceDocument.on("change", () => {
+    this.document.on("change", () => {
         this.hasUnsavedChanges = true;
         this.compilerVersionDirty = true;
         
@@ -132,21 +130,15 @@ InkFile.prototype.absolutePath = function() {
 }
 
 InkFile.prototype.getValue = function() {
-    return this.aceDocument.getValue();
+    return this.document.getValue();
 }
 
 InkFile.prototype.setValue = function(text) {
-    this.aceDocument.setValue(text);
+    this.document.setValue(text);
 }
 
-InkFile.prototype.getAceSession = function() {
-    if( this.aceSession == null ) {
-        this.aceSession = new EditSession(this.aceDocument, this.inkMode);
-        this.aceSession.setUseWrapMode(true);
-        this.aceSession.setUndoManager(new ace.UndoManager());
-    }
-
-    return this.aceSession;
+InkFile.prototype.getLine = function(row) {
+    return this.document.getLine(row);
 }
 
 InkFile.prototype.save = function(afterSaveCallback) {
@@ -179,7 +171,7 @@ InkFile.prototype.save = function(afterSaveCallback) {
 
     // Quick save to existing path
     else {
-        var fileContent = this.aceDocument.getValue() || "";
+        var fileContent = this.document.getValue() || "";
         
         // Ensure that the enclosing folder exists beforehand
         var fileAbsPath = this.absolutePath();
@@ -245,8 +237,7 @@ InkFile.prototype.tryLoadFromDisk = function(loadCallback) {
             // TODO: Verify this is true - can we simplify?
             this.justLoadedContent = true;
 
-            this.aceDocument.setValue(data);
-            if( this.aceSession ) this.aceSession.setUndoManager(new ace.UndoManager());
+            this.document.setValue(data, true);
             this.hasUnsavedChanges = false;
             this.events.fileChanged();
 
@@ -273,10 +264,9 @@ InkFile.prototype.addIncludeLine = function(relativePath) {
     var includeText = "INCLUDE "+relativePath+"\n";
     var lastIncludeRow = this.symbols.getLastIncludeRow();
     if( lastIncludeRow == -1 ) {
-        this.aceDocument.insert({row: 0, column: 0}, includeText);
+        this.document.dispatch({ changes: { from: 0, insert: includeText } });
     } else {
-        var lastIncludeRowContent = this.aceDocument.getLine(lastIncludeRow);
-        this.aceDocument.insert({row: lastIncludeRow, column: lastIncludeRowContent.length}, "\n" + includeText);
+        this.document.dispatch({ changes: { from: this.document.state.doc.line(lastIncludeRow + 1).to, insert: "\n" + includeText } });
     }
 }
 
@@ -284,11 +274,7 @@ InkFile.prototype.setInkMode = function(newInkMode)
 {
     this.inkMode = newInkMode;
 
-    // Don't force greedy construction right now by calling getAceSession(), instead
-    // allowing it to be created whenever it's wanted elsewhere.
-    if( this.aceSession ) {
-        this.aceSession.setMode(this.inkMode);
-    }
+    this.document.setMode(newInkMode);
 }
 
 exports.InkFile = InkFile;

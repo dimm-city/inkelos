@@ -1,6 +1,6 @@
 const $ = window.jQuery = require('./jquery-2.2.3.min.js');
 
-const editor = ace.edit("editor");
+const { EditorView } = require("./editorView.js");
 
 const widthLimit = 100;
 
@@ -42,7 +42,7 @@ $(document).ready(() => {
                 // Hack... not sure of a better way to do this
                 // (always resize editor since both the centre split
                 // and the sidebar split will affect it)
-                editor.resize();
+                EditorView.resize();
 
                 event.preventDefault();
             }

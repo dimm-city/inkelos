@@ -50,8 +50,6 @@
 ## Engineering
 
 * **FIX:**
-    * Ace editor highlights don't get removed when switching between files (sometimes?)
-        * Perhaps when you fix an error then return to the file where the error was? (e.g. "-> elsewhere", new file, define elsewhere, fixes error in original file)
     * `/tmp` never gets cleared out, so if you remove a file in the project (e.g. in the finder), it still compiles when it shouldn't.
     * Replaying a story goes through a transition for the last turn
         * jquery still fades in the last chunk even though it's a replay

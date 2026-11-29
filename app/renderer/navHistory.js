@@ -1,5 +1,5 @@
 const InkProject = require("./inkProject.js").InkProject;
-const editor = ace.edit("editor");
+const { EditorView } = require("./editorView.js");
 
 var history = [];
 var currentHistoryIdx = -1;
@@ -42,7 +42,7 @@ function addStep() {
         // the reference is weak and doesn't keep old files around
         var step = {
             filePath: file.relativePath(),
-            position: editor.getCursorPosition()
+            position: EditorView.getCurrentCursorPos()
         };
 
         // Prevent duplicate steps

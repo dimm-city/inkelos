@@ -45,8 +45,8 @@
         let msgs = {};
 
         fs.readdirSync(dirPath).forEach(file => {
-            // we don't want anything to do with node_modules/ or acesrc/
-            if (['node_modules', 'acesrc'].indexOf(file) >= 0) { return; }
+            // Dependencies are not part of the application locale.
+            if (file === 'node_modules') { return; }
 
             const filePath = path.join(dirPath, file);
             if (fs.lstatSync(filePath).isDirectory()) {

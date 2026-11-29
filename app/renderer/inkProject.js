@@ -6,7 +6,7 @@ const chokidar = require('chokidar');
 const WebTemplates = require('../webTemplates.js');
 const ProjectSettings = require('../projectSettings.js');
 const i18n = require('./i18n.js');
-const { InkMode } = require('./ace-ink-mode/ace-ink.js');
+const { InkMode } = require('./inkLanguage.js');
 const { PlayerView } = require('./playerView.js');
 
 const EditorView = require("./editorView.js").EditorView;
@@ -619,13 +619,13 @@ InkProject.prototype.findSymbol = function(name, posContext) {
 
     // Helper function to search downward into a symbol to find a single name
     function findWithinSymbolDeep(withinSymbol, targetName) {
-        if( withinSymbol.innerSymbols ) {
+        if( withinSymbol && withinSymbol.innerSymbols ) {
             var foundSym = withinSymbol.innerSymbols[targetName];
             if( foundSym ) {
                 return foundSym;
             } else {
                 for(var innerSymName in withinSymbol.innerSymbols) {
-                    foundSym = findWithinSymbolDeep(withinSymbol.innerSymbols[innerSymName])
+                    foundSym = findWithinSymbolDeep(withinSymbol.innerSymbols[innerSymName], targetName)
                     if( foundSym )
                         return foundSym;
                 }

@@ -1,5 +1,4 @@
 const assert = require("assert");
-const TokenIterator = ace.require("ace/token_iterator").TokenIterator;
 const _ = require("lodash");
 
 function InkFileSymbols(inkFile, events) {
@@ -14,7 +13,7 @@ function InkFileSymbols(inkFile, events) {
     this.externals = new Set();
     this.vocabWords = new Set();
 
-    this.inkFile.aceDocument.on("change", () => {
+    this.inkFile.document.on("change", () => {
         this.dirty = true;
         this.scheduleParse();
     });
@@ -34,8 +33,6 @@ InkFileSymbols.prototype.parse = function() {
 
     var includes = [];
     var lastIncludeRow = -1;
-
-    var session = this.inkFile.getAceSession();
 
     const flowTypes = [
         { name: "Knot",   code: ".knot.declaration",   level: 1 },
@@ -68,16 +65,8 @@ InkFileSymbols.prototype.parse = function() {
     var externals = new Set();
     var vocabWords = new Set();
 
-    var it = new TokenIterator(session, 0, 0);
-
-    // this shouldn't be necessary should it?!
-    // I don't understand why sometimes the TokenIterator gives something valid
-    // initially, and sometimes it doesn't?
-    if( it.getCurrentToken() === undefined ) it.stepForward();
-    
-    var isfunc = false
-
-    for(var tok = it.getCurrentToken(); tok; tok = it.stepForward()) {
+    var isfunc = false;
+    for (const tok of this.inkFile.inkMode.tokens(this.inkFile.getValue())) {
         //Flag, if triggered, the next "name" is a function. 
         if (tok.type.endsWith("function"))
         isfunc = true
@@ -102,8 +91,8 @@ InkFileSymbols.prototype.parse = function() {
                     name: symbolName,
                     isfunc : isfunc,
                     flowType: flowType,
-                    row: it.getCurrentTokenRow(),
-                    column: it.getCurrentTokenColumn(),
+                    row: tok.row,
+                    column: tok.start,
                     inkFile: this.inkFile
                 };
 
@@ -155,7 +144,7 @@ InkFileSymbols.prototype.parse = function() {
         // INCLUDE
         else if( tok.type.indexOf("include.filepath") != -1 && tok.value.trim().length > 0 ) {
             includes.push(tok.value);
-            lastIncludeRow = it.getCurrentTokenRow();
+            lastIncludeRow = tok.row;
         }
 
         // Global tags
@@ -182,7 +171,7 @@ InkFileSymbols.prototype.parse = function() {
             });
         }
 
-    } // for token iterator
+    } // for each token
 
     this.symbols = symbolStack[0].innerSymbols;
     this.rangeIndex = symbolStack[0].rangeIndex;

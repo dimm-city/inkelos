@@ -2,10 +2,10 @@ const $ = window.jQuery = require('./jquery-2.2.3.min.js');
 const ipc = require("electron").ipcRenderer;
 require("./util.js");
 
-const Document = ace.require('ace/document').Document;
-const EditSession = ace.require('ace/edit_session').EditSession;
-const Range = ace.require("ace/range").Range;
-const InkMode = require("./ace-ink-mode/ace-ink.js").InkMode;
+const { EditorState, EditorSelection, Prec } = require("@codemirror/state");
+const { EditorView, keymap, drawSelection } = require("@codemirror/view");
+const { history, historyKeymap, defaultKeymap } = require("@codemirror/commands");
+const { InkMode } = require("./inkLanguage.js");
 
 const i18n = require("./i18n.js");
 
@@ -23,62 +23,27 @@ function ExpressionWatchView() {
         </tr>`);
     $(".expressionWatch tbody").append(this.$expression);
 
-    // Create input field as an ace editor so we get full syntax highlighting etc
-    this.editor = ace.edit(this.$expression.find(".expressionEditor").get(0));
-
-    // Set up as single line editor
-    this.editor.setOptions({
-        maxLines: 1,
-        autoScrollEditorIntoView: true,
-        highlightActiveLine: false,
-        printMargin: false,
-        showGutter: false
+    this.editor = new EditorView({
+        parent: this.$expression.find(".expressionEditor").get(0),
+        state: EditorState.create({
+            doc: "x is {x}",
+            selection: EditorSelection.create([EditorSelection.range(0, 1), EditorSelection.range(6, 7)]),
+            extensions: [
+                new InkMode().extension, history(), drawSelection(), EditorState.allowMultipleSelections.of(true),
+                Prec.highest(keymap.of([{ key: "Enter", shift: () => true, run: () => true }])),
+                keymap.of([...historyKeymap, ...defaultKeymap]),
+                EditorView.clipboardInputFilter.of(text => text.replace(/[\r\n]+/g, " ")),
+                EditorState.transactionFilter.of(tr => tr.docChanged && tr.newDoc.lines > 1 ? [] : tr),
+                EditorView.contentAttributes.of({ "aria-label": "Watch expression" }),
+                EditorView.updateListener.of(update => { if (update.docChanged) events.change(); })
+            ]
+        })
     });
-
-    // Prevent newlines from being entered
-    this.editor.on("paste", function(e) {
-        e.text = e.text.replace(/[\r\n]+/g, " ");
-    });
-
-    // disable Enter Shift-Enter keys
-    this.editor.commands.bindKey("Enter|Shift-Enter", "null")
-
-    // make mouse position clipping nicer
-    this.editor.renderer.screenToTextCoordinates = function(x, y) {
-        var pos = this.pixelToScreenCoordinates(x, y);
-        return this.session.screenToDocumentPosition(
-            Math.min(this.session.getScreenLength() - 1, Math.max(pos.row, 0)),
-            Math.max(pos.column, 0)
-        );
-    };
-
-    // TODO: Find a way to set the InkMode without creating a new document and session
-    const defaultContent = "x is {x}";
-    var aceDocument = new Document(defaultContent);
-    var aceSession = new EditSession(aceDocument, new InkMode());
-    aceSession.setUseWrapMode(false);
-    aceSession.setUndoManager(new ace.UndoManager());
-    this.editor.setSession(aceSession);
-
-    // Select both 'x's, ready for replacing with a different variable name
-    var x1Pos = defaultContent.indexOf("x");
-    var x2Pos = defaultContent.indexOf("x", 1);
     this.editor.focus();
-    var selection = aceSession.getSelection();
-    selection.clearSelection();
-    selection.addRange(new Range(0, x1Pos, 0, x1Pos+1));
-    selection.addRange(new Range(0, x2Pos, 0, x2Pos+1));
-
-    // This works, but I'd rather set it using CSS... haven't found
-    // a way to do it robustly though.
-    this.editor.container.style.lineHeight = 2; // em? 2x? or what?
-
-    this.editor.on("change", () => {
-        events.change();
-    });
 
     // Hook up remove button
     this.$expression.find(".removeButton").on("click", (event) => {
+        this.editor.destroy();
         this.$expression.remove();
         expressionViews.remove(this);
         event.preventDefault();
@@ -87,7 +52,7 @@ function ExpressionWatchView() {
 }
 
 ExpressionWatchView.prototype.getValue = function() {
-    return this.editor.getValue();
+    return this.editor.state.doc.toString();
 }
 
 ExpressionWatchView.prototype.focus = function() {
@@ -99,7 +64,7 @@ ExpressionWatchView.setEvents = (e) => {
 }
 
 ExpressionWatchView.numberOfExpressions = () => expressionViews.length;
-ExpressionWatchView.getExpression = (i) => expressionViews[i].editor.getValue();
+ExpressionWatchView.getExpression = (i) => expressionViews[i].editor.state.doc.toString();
 
 ExpressionWatchView.totalHeight = () => $(".expressionWatch").height();
 

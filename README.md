@@ -99,7 +99,7 @@ Here is an example settings file:
 Inky is built using:
 
 * [Electron](http://electron.atom.io/), a framework by GitHub to build cross-platform Desktop app using HTML, CSS and JavaScript.
-* [Ace](https://ace.c9.io/#nav=about), a full-featured code editor built for the web.
+* [CodeMirror 6](https://codemirror.net/), the code editor used for Ink source and expression watches.
 * [Photon](http://photonkit.com/), for some of the components. However, the dependency could probably be removed, since its only used for small portions of the CSS.
 
 Inky includes a copy of **inklecate**, the command line **ink** compiler.

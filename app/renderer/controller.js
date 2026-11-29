@@ -219,7 +219,7 @@ ipc.on("keyboard-shortcuts", (event, visible) => {
     messageLines.push("");
     messageLines.push(`${i18n._("Add Multicursor Below")}: Ctrl+Alt+Down ${i18n._("or")} Ctrl+Option+Down`);
     messageLines.push("");
-    messageLines.push(`${i18n._("Temporarily Fold/Unfold Selection")}: Alt+L ${i18n._("or")} Ctrl+Option+Down`);
+    messageLines.push(`${i18n._("Temporarily Fold/Unfold Selection")}: Alt+L`);
     messageLines.push("");
     alert(messageLines.join("\n"));
 });

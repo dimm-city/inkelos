@@ -1,192 +1,160 @@
-const editor = ace.edit("editor");
-const Range = ace.require("ace/range").Range;
-const TokenIterator = ace.require("ace/token_iterator").TokenIterator;
-const language_tools = ace.require("ace/ext/language_tools");
+const { EditorState, StateField, Compartment } = require("@codemirror/state");
+const { EditorView: CodeMirror, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter,
+    drawSelection, dropCursor, rectangularSelection, highlightSpecialChars, Decoration } = require("@codemirror/view");
+const { defaultKeymap, historyKeymap, indentWithTab, addCursorAbove, addCursorBelow } = require("@codemirror/commands");
+const { bracketMatching, codeFolding, foldGutter, foldKeymap, toggleFold, foldEffect, unfoldEffect, foldedRanges } = require("@codemirror/language");
+const { search, searchKeymap, highlightSelectionMatches, openSearchPanel } = require("@codemirror/search");
+const { autocompletion, completionKeymap, closeCompletion } = require("@codemirror/autocomplete");
+const { lintGutter, setDiagnostics, setDiagnosticsEffect } = require("@codemirror/lint");
+const { tokenAt } = require("./inkLanguage.js");
+const { inkCompleter } = require("./inkCompleter.js");
 
-const inkCompleter = require("./inkCompleter.js").inkCompleter;
+let activeFile = null, savedCursorPos = null, savedScrollSnapshot = null;
+let annotations = [], autoCompleteDisabled = false;
+let events = { change() {}, jumpToInclude() {}, jumpToSymbol() {}, changedLine() {}, navigate() {} };
+const completion = new Compartment();
+const completionExtension = () => autoCompleteDisabled ? [] : autocompletion({ override: [context => inkCompleter.complete(context)] });
 
-var editorMarkers = [];
-var editorAnnotations = [];
-
-// Used when reloading files so that cursor doesn't jump back to the top
-var savedCursorPos = null;
-var savedScrollRow = null;
-
-// Overriden by controller.js
-var events = {
-    change:         () => {},
-    jumpToInclude:  () => {},
-    jumpToSymbol:   () => {},
-    changedLine:    () => {}
-};
-
-editor.setShowPrintMargin(false);
-editor.setOptions({
-    enableBasicAutocompletion: true, // defaults only, will be overriden by setAutoCompleteDisabled
-    enableLiveAutocompletion: true,
-});
-editor.on("change", () => {
-    events.change();
-});
-editor.on("changeSelection", ()=>{
-    events.changedLine(editor.getCursorPosition());
-})
-
-// Exclude language_tools.textCompleter but add the Ink completer
-editor.completers = editor.completers.filter(
-    (completer) => completer !== language_tools.textCompleter);
-editor.completers.push(inkCompleter);
-
-// Unbind windows CTRL-P: "Jump to matching bracket" since it collides with
-// our "go to anything" command.
-editor.commands.removeCommand("jumptomatching")
-
-// Unbind CMD-ALT-S from Ace so we can use it for save js only
-editor.commands.removeCommand("sortlines");
-
-// Unfortunately standard jquery events don't work since 
-// Ace turns pointer events off
-editor.on("click", function(e){
-
-    if( e.domEvent.altKey ) {
-        tryClickCodeLink(e);
-    } else {
-        setImmediate(() => events.navigate());
-    }
-});
-
-function tryClickCodeLink(event) {
-    var editor = event.editor;
-    var pos = editor.getCursorPosition();
-    var searchToken = editor.session.getTokenAt(pos.row, pos.column);
-
-    if( searchToken && searchToken.type == "include.filepath" ) {
-        events.jumpToInclude(searchToken.value);
-        return;
-    }
-
-    if( searchToken && searchToken.type == "divert.target" ) {
-        event.preventDefault();
-        var targetPath = searchToken.value;
-        events.jumpToSymbol(targetPath, pos);
-        return;
-    }
-}
-
-// Unfortunately standard CSS for hover doesn't work in the editor
-// since they turn pointer events off.
-editor.on("mousemove", function (e) {
-
-    var editor = e.editor;
-
-    // Have to hold down modifier key to jump
-    if( e.domEvent.altKey ) {
-
-        var character = editor.renderer.screenToTextCoordinates(e.x, e.y);
-        var token = editor.session.getTokenAt(character.row, character.column);
-        if( !token )
-            return;
-
-        var tokenStartPos = editor.renderer.textToScreenCoordinates(character.row, token.start);
-        var tokenEndPos = editor.renderer.textToScreenCoordinates(character.row, token.start + token.value.length);
-
-        const lineHeight = 12;
-        if( e.x >= tokenStartPos.pageX && e.x <= tokenEndPos.pageX && e.y >= tokenStartPos.pageY && e.y <= tokenEndPos.pageY+lineHeight) {
-            if( token ) {
-                if( token.type == "divert.target" || token.type == "include.filepath" ) {
-                    editor.renderer.setCursorStyle("pointer");
-                    return;
-                }
+const diagnosticLines = StateField.define({
+    create: () => Decoration.none,
+    update(value, tr) {
+        value = value.map(tr.changes);
+        for (const effect of tr.effects) if (effect.is(setDiagnosticsEffect)) {
+            const lines = new Map();
+            const priority = { info: 0, warning: 1, error: 2 };
+            for (const diagnostic of effect.value) {
+                const from = tr.state.doc.lineAt(diagnostic.from).from;
+                if (!lines.has(from) || priority[diagnostic.severity] > priority[lines.get(from)]) lines.set(from, diagnostic.severity);
             }
+            value = Decoration.set([...lines].sort((a, b) => a[0] - b[0]).map(([from, severity]) =>
+                Decoration.line({ class: "ink-" + (severity === "info" ? "todo" : severity) }).range(from)));
         }
-    }
-    
-    editor.renderer.setCursorStyle("default");
+        return value;
+    },
+    provide: field => CodeMirror.decorations.from(field)
 });
 
-function addError(error) {
-
-    var editorErrorType = "error";
-    var editorClass = "ace-error";
-    if( error.type == "WARNING" ) {
-        editorErrorType = "warning";
-        editorClass = "ace-warning";
-    }
-    else if( error.type == "TODO" ) {
-        editorErrorType = "information";
-        editorClass = 'ace-todo';
-    }
-
-    editorAnnotations.push({
-        row: error.lineNumber-1,
-        column: 0,
-        text: error.message,
-        type: editorErrorType
-    });
-    editor.getSession().setAnnotations(editorAnnotations);
-
-    var aceClass = "ace-error";
-    var markerId = editor.session.addMarker(
-        new Range(error.lineNumber-1, 0, error.lineNumber, 0),
-        editorClass, 
-        "line",
-        false
-    );
-    editorMarkers.push(markerId);
+function cursorPosition() {
+    const pos = editor.state.selection.main.head, line = editor.state.doc.lineAt(pos);
+    return { row: line.number - 1, column: pos - line.from };
 }
+
+function documentChanged() {
+    events.change();
+    events.changedLine(cursorPosition());
+}
+
+function codeLink(event, view) {
+    const pos = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
+    if (pos == null) return null;
+    const token = tokenAt(view.state, Math.min(pos + 1, view.state.doc.length));
+    return token && (token.type === "include.filepath" || token.type === "divert.target") ? { token, pos } : null;
+}
+
+function foldSelection(view) {
+    const selection = view.state.selection.main;
+    if (selection.empty) return toggleFold(view);
+    let folded = null;
+    foldedRanges(view.state).between(selection.from, selection.to, (from, to) => { folded = { from, to }; });
+    view.dispatch({ effects: folded ? unfoldEffect.of(folded) : foldEffect.of({ from: selection.from, to: selection.to }) });
+    return true;
+}
+
+const extensions = [
+    lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), highlightSpecialChars(),
+    drawSelection(), dropCursor(), rectangularSelection(), CodeMirror.lineWrapping,
+    bracketMatching(), codeFolding(), foldGutter(), lintGutter(), diagnosticLines,
+    highlightSelectionMatches(), search({ top: true }), completion.of(completionExtension()),
+    keymap.of([
+        { key: "Mod-h", run: openSearchPanel },
+        { key: "Ctrl-Alt-ArrowUp", run: addCursorAbove },
+        { key: "Ctrl-Alt-ArrowDown", run: addCursorBelow },
+        { key: "Alt-l", run: foldSelection },
+        ...completionKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap,
+        ...defaultKeymap.filter(binding => binding.key !== "Ctrl-p" && binding.mac !== "Ctrl-p"), indentWithTab
+    ]),
+    CodeMirror.domEventHandlers({
+        mousedown(event, view) {
+            if (!event.altKey) return false;
+            const link = codeLink(event, view);
+            if (!link) return false;
+            const line = view.state.doc.lineAt(link.pos);
+            if (link.token.type === "include.filepath") events.jumpToInclude(link.token.value);
+            else events.jumpToSymbol(link.token.value, { row: line.number - 1, column: link.pos - line.from });
+            return true;
+        },
+        click(event) { if (!event.altKey) setImmediate(() => events.navigate()); },
+        mousemove(event, view) {
+            view.contentDOM.style.cursor = event.altKey && codeLink(event, view) ? "pointer" : "";
+        },
+        keyup(event, view) { if (!event.altKey) view.contentDOM.style.cursor = ""; }
+    }),
+    CodeMirror.contentAttributes.of({ "aria-label": "Ink source" })
+];
+
+const editor = new CodeMirror({
+    parent: document.getElementById("editor"),
+    state: EditorState.create({ extensions }),
+    dispatchTransactions(transactions, view) {
+        view.update(transactions);
+        if (activeFile) activeFile.document.update(transactions);
+        if (transactions.some(tr => tr.selection) && !transactions.some(tr => tr.docChanged)) events.changedLine(cursorPosition());
+    }
+});
 
 function setErrors(errors) {
-    clearErrors();
-    errors.forEach(addError);
+    annotations = errors.slice();
+    const diagnostics = errors.filter(error => error.lineNumber > 0 && error.lineNumber <= editor.state.doc.lines).map(error => {
+        const line = editor.state.doc.line(error.lineNumber);
+        return { from: line.from, to: line.to, message: error.message,
+            severity: error.type === "WARNING" ? "warning" : error.type === "TODO" ? "info" : "error" };
+    });
+    editor.dispatch(setDiagnostics(editor.state, diagnostics));
 }
 
-function clearErrors() {
-
-    var editorSession = editor.getSession();
-    editorSession.clearAnnotations();
-    editorAnnotations = [];
-
-    for(var i=0; i<editorMarkers.length; i++) {
-        editorSession.removeMarker(editorMarkers[i]);
-    }
-    editorMarkers = [];
+function gotoPosition(pos) {
+    editor.dispatch({ selection: { anchor: pos }, effects: CodeMirror.scrollIntoView(pos, { y: "center" }) });
+    editor.focus();
 }
 
 exports.EditorView = {
-    clearErrors: clearErrors,
-    setEvents: (e) => { events = e; },
-    getValue: () => { return editor.getValue(); },
-    setValue: (v) => { editor.setValue(v); },
-    insert: (txt) => editor.insert(txt),
-    gotoLine: (row, col) => { editor.gotoLine(row, col); editor.focus(); },
-    addError: addError,
-    setErrors: setErrors,
-    setFiles: (inkFiles) => {
-        inkCompleter.inkFiles = inkFiles;
+    clearErrors: () => setErrors([]),
+    setEvents: e => { events = e; },
+    getValue: () => activeFile ? activeFile.getValue() : editor.state.doc.toString(),
+    setValue: value => activeFile.document.setValue(value),
+    insert: text => editor.dispatch(editor.state.replaceSelection(text)),
+    gotoLine(row, column = 0) {
+        const line = editor.state.doc.line(Math.max(1, Math.min(row, editor.state.doc.lines)));
+        gotoPosition(line.from + Math.min(column, line.length));
     },
-    showInkFile: (inkFile) => {
-        clearErrors();
-        editor.setSession(inkFile.getAceSession());
+    addError: error => setErrors([...annotations, error]), setErrors,
+    setFiles: files => { inkCompleter.inkFiles = files; },
+    showInkFile(file) {
+        if (activeFile) {
+            activeFile.document.removeListener("change", documentChanged);
+            activeFile.document.detach();
+        }
+        activeFile = file;
+        file.document.attach(editor, extensions);
+        file.document.on("change", documentChanged);
+        // An inactive file may still have the old completion preference in its state.
+        editor.dispatch({ effects: completion.reconfigure(completionExtension()) });
+        setErrors([]);
         editor.focus();
+        events.changedLine(cursorPosition());
     },
-    focus: () => { editor.focus(); },
-    saveCursorPos: () => { 
-        savedCursorPos = editor.getCursorPosition(); 
-        savedScrollRow = editor.getFirstVisibleRow(); 
+    focus: () => editor.focus(),
+    resize: () => editor.requestMeasure(),
+    saveCursorPos() { savedCursorPos = cursorPosition(); savedScrollSnapshot = editor.scrollSnapshot(); },
+    restoreCursorPos() {
+        if (!savedCursorPos) return;
+        const line = editor.state.doc.line(Math.min(savedCursorPos.row + 1, editor.state.doc.lines));
+        editor.dispatch({ selection: { anchor: line.from + Math.min(savedCursorPos.column, line.length) }, effects: savedScrollSnapshot });
     },
-    restoreCursorPos: () => { 
-        if( savedCursorPos ) {
-            editor.moveCursorToPosition(savedCursorPos); 
-            editor.scrollToRow(savedScrollRow);
-        } 
-    },
-    getCurrentCursorPos: ()=>{
-        return editor.getCursorPosition();
-    },
-    setAutoCompleteDisabled: (autoCompleteDisabled) => {
-        editor.setOptions({
-            enableBasicAutocompletion: !autoCompleteDisabled,
-            enableLiveAutocompletion: !autoCompleteDisabled
-        });
-    },
+    getCurrentCursorPos: cursorPosition,
+    setAutoCompleteDisabled(disabled) {
+        autoCompleteDisabled = disabled;
+        closeCompletion(editor);
+        editor.dispatch({ effects: completion.reconfigure(completionExtension()) });
+    }
 };

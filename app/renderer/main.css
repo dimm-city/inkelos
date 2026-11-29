@@ -528,43 +528,30 @@ img.issue-icon.warning {
   right: 50%;
 }
 
-#editor .ace-error {
+#editor .ink-error {
   background: #ffd1d1;
-  position:absolute;
 }
 
-#editor .ace_gutter-cell.ace_error {
-  background-image: url("img/error-icon.png");
-  background-size: 11px 11px;
-  background-repeat: no-repeat;
-  background-position: left 2px top 2px;
-}
-
-#editor .ace-warning {
+#editor .ink-warning {
   background: #f2ad2b;
-  position:absolute;
 }
 
-#editor .ace-todo {     /* issue from compiler */
-  position:absolute;
-}
-
-#editor .ace-todo,      /* issue from compiler */
-#editor span.ace_todo   /* syntax highlighter */
+#editor .ink-todo,      /* issue from compiler */
+#editor span.ink_todo   /* syntax highlighter */
 {
   background: #bffff1;
 }
 
-#editor .ace_gutter-layer {
+#editor .cm-gutters {
   background: white;
   border-right: none;
 }
 
-#editor .ace_gutter-layer .ace_gutter-cell {
+#editor .cm-gutters .cm-gutterElement {
   color: #CCC;
 }
 
-#editor .ace_tooltip {
+#editor .cm-tooltip {
   font-family: Helvetica, sans-serif;
   padding: 7px;
   border: 1px solid #DDD;
@@ -573,18 +560,18 @@ img.issue-icon.warning {
   box-shadow: 0 3px 5px 0px rgba(0,0,0,0.1);
 }
 
-#editor span.ace_divert.ace_target,
-#editor span.ace_include.ace_filepath {
+#editor span.ink_divert.ink_target,
+#editor span.ink_include.ink_filepath {
   text-decoration: underline;
 }
 
 /* Hide cursor in unfocussed editor view */
-.ace_hidden-cursors {
+.cm-editor:not(.cm-focused) .cm-cursor {
   opacity:0
 }
 
 /* Hide other marks (e.g. bracket matchers) in unfocussed editor view */
-.ace_editor:not(.ace_focus) .ace_marker-layer .ace_bracket {
+.cm-editor:not(.cm-focused) .cm-matchingBracket {
   opacity: 0;
 }
 
@@ -965,3 +952,18 @@ img.issue-icon.warning {
 .window:is(.dark, .contrast, .focus) #web-template-error { color: #ffaaaa; }
 #web-template-chooser :focus-visible { outline: 2px solid #388df8; outline-offset: 2px; }
 #web-template-chooser button:disabled { opacity: .5; }
+
+/* CodeMirror owns text layout and scrolling; inherit Inky's zoom and theme. */
+#editor { font-size: 12px; }
+#editor > .cm-editor { height: 100%; font-size: inherit; background: transparent; }
+.cm-editor .cm-scroller { overflow: auto; font-family: Monaco, Menlo, Consolas, monospace; }
+.cm-editor.cm-focused { outline: none; }
+.cm-editor .cm-cursor { border-left-color: currentColor; }
+.cm-editor .cm-gutters { border: 0; background: transparent; color: #CCC; }
+.cm-editor .cm-activeLine { background: rgba(0, 0, 0, 0.03); }
+.cm-editor .cm-activeLineGutter { background: transparent; }
+.cm-editor .cm-tooltip { color: #333; background: #F8F8F8; }
+.cm-editor .cm-search { color: #333; background: #F8F8F8; }
+#player .expressionEditor { margin-right: 30px; font-size: 12px; color: #333; }
+#player .expressionEditor .cm-content { padding: 0; line-height: 2; }
+#player .expressionEditor .cm-scroller { overflow: hidden; }

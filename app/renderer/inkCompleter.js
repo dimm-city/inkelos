@@ -1,105 +1,23 @@
-function union(sets) {
-    const u = new Set();
-    for (const set of sets) {
-        for (const elem of set) {
-            u.add(elem);
-        }
-    }
-    return u;
-}
-
-// Helper function that gets all the divert targets from a list of InkFiles
-function getAllDivertTargets(files) {
-    return union(files.map((file) => file.symbols.getCachedDivertTargets()));
-}
-
-// Helper function that gets all the variable names from a list of InkFiles
-function getAllVariables(files) {
-    return union(files.map((file) => file.symbols.getCachedVariables()));
-}
-
-// Helper function that gets all the vocabulary words from a list of InkFiles
-function getAllVocabWords(files) {
-    return union(files.map((file) => file.symbols.getCachedVocabWords()));
-}
-
-// Helper function that generates suggestions for all the divert targets
-function getAllDivertTargetSuggestions(inkFiles) {
-    const targets = getAllDivertTargets(inkFiles);
-    const suggestions = [];
-    for (const target of targets) {
-        suggestions.push({
-            caption: target,
-            value: target,
-            meta: "Divert Target",
-        });
-    }
-    return suggestions;
-}
-
-// Helper function that generates suggestions for all the variables
-function getAllVariableSuggestions(inkFiles) {
-    const variables = getAllVariables(inkFiles);
-    const suggestions = [];
-    for (const variable of variables) {
-        suggestions.push({
-            caption: variable,
-            value: variable,
-            meta: "Variable",
-        });
-    }
-    return suggestions;
-}
-
-// Helper function that generates suggestions for all the vocabulary
-function getAllVocabSuggestions(inkFiles) {
-    const vocabWords = getAllVocabWords(inkFiles);
-    const suggestions = [];
-    for (const vocabWord of vocabWords) {
-        suggestions.push({
-            caption: vocabWord,
-            value: vocabWord,
-            meta: "Vocabulary",
-        });
-    }
-    return suggestions;
-}
+const { tokenAt, keywords } = require("./inkLanguage.js");
 
 exports.inkCompleter = {
     inkFiles: [],
-
-    getCompletions(editor, session, pos, prefix, callback) {
-        // There are three possible ways we may want to suggest completions:
-        //
-        // 1) If we are in a divert or divert target, we should only suggest
-        //    target names.
-        // 2) If we are in a logic section, we should suggest variables,
-        //    targets, (because they can be used as variables) and vocab words.
-        //    (because logic can output text)
-        // 3) If we are not in either, we should only suggest vocab words.
-
-        const cursorToken = session.getTokenAt(pos.row, pos.column);
-        const isCursorInDivert = (cursorToken.type.indexOf("divert") != -1);
-        const isCursorInFlow = (cursorToken.type.indexOf("flow") != -1);
-        const isCursorInLabel = (cursorToken.type.indexOf(".label") != -1);
-        const isCursorInLogic = (cursorToken.type.indexOf("logic") != -1);
-
-        // Ignore the prefix. ACE will find the most likely words in the list
-        // for the prefix automatically.
-
-        var suggestions;
-        if( isCursorInDivert || isCursorInFlow || isCursorInLabel ) {
-            suggestions = getAllDivertTargetSuggestions(this.inkFiles);
-        } else if( isCursorInLogic ) {
-            const divertTargetSuggestions = getAllDivertTargetSuggestions(this.inkFiles);
-            const variableSuggestions = getAllVariableSuggestions(this.inkFiles);
-            const vocabSuggestions = getAllVocabSuggestions(this.inkFiles);
-            suggestions = divertTargetSuggestions.concat(variableSuggestions).
-                    concat(vocabSuggestions);
-        } else {
-            suggestions = getAllVocabSuggestions(this.inkFiles);
+    complete(context) {
+        const word = context.matchBefore(/[\w.]+/);
+        if (!word && !context.explicit) return null;
+        const type = (tokenAt(context.state, context.pos) || {}).type || "";
+        const targets = /divert|flow|\.label/.test(type);
+        const logic = type.includes("logic");
+        const options = new Map();
+        const add = (label, detail, type) => {
+            if (!options.has(label)) options.set(label, { label, detail, type });
+        };
+        for (const file of this.inkFiles) {
+            if (targets || logic) for (const name of file.symbols.getCachedDivertTargets()) add(name, "Divert Target", "function");
+            if (logic) for (const name of file.symbols.getCachedVariables()) add(name, "Variable", "variable");
+            if (!targets) for (const name of file.symbols.getCachedVocabWords()) add(name, "Vocabulary", "text");
         }
-
-        callback(null, suggestions);
+        for (const keyword of keywords) add(keyword, "Ink Keyword", "keyword");
+        return { from: word ? word.from : context.pos, options: [...options.values()], validFor: /[\w.]+/ };
     }
 };

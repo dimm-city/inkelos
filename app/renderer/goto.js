@@ -178,7 +178,7 @@ function refresh() {
         var file = InkProject.currentProject.activeInkFile;
         results.push({
             line: lineNum-1,
-            lineContent: file.aceDocument.getLine(lineNum-1),
+            lineContent: file.getLine(lineNum-1),
             file: file
         });
     }
@@ -193,7 +193,7 @@ function refresh() {
                 results.push({
                     runtimePath: path,
                     line: lineNum-1,
-                    lineContent: file.aceDocument.getLine(lineNum-1),
+                    lineContent: file.getLine(lineNum-1),
                     file: file
                 });
             }
