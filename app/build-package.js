@@ -2,7 +2,6 @@ const fs = require('fs');
 const path = require('path');
 const { exec } = require('child_process');
 const packager = require('@electron/packager');
-const appdmg = process.platform == "darwin" ? require('appdmg') : null;
 
 const allPlatforms = ["mac", "win64", "linux"];
 
@@ -69,6 +68,7 @@ function deleteAtPath(relativePath) {
 
 // Make DMG on Mac
 async function makeDMG() {
+    const appdmg = require('appdmg');
     return new Promise((resolve, reject) => {
         const ee = appdmg({ 
             source: path.normalize("../resources/appdmg.json"), 

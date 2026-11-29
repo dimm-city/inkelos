@@ -42,7 +42,14 @@ jobs:
         run: npx playwright-core install chromium
       - name: Author workflows (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm run test:e2e
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        # Ubuntu restricts user namespaces for unpacked executables. Install
+        # Electron's shipped SUID helper; keep Chromium sandboxing enabled.
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+          xvfb-run -a npm run test:e2e
       - name: Author workflows
         if: runner.os != 'Linux'
         run: npm run test:e2e
@@ -58,7 +65,10 @@ jobs:
         shell: bash
         run: |
           case "$RUNNER_OS" in
-            Linux) INKY_EXECUTABLE=../Inky-linux-x64/Inky xvfb-run -a npm run test:e2e ;;
+            Linux)
+              sudo chown root:root ../Inky-linux-x64/chrome-sandbox
+              sudo chmod 4755 ../Inky-linux-x64/chrome-sandbox
+              CHROMIUM_PATH=/usr/bin/google-chrome INKY_EXECUTABLE=../Inky-linux-x64/Inky xvfb-run -a npm run test:e2e ;;
             macOS) INKY_EXECUTABLE=../Inky-darwin-universal/Inky.app/Contents/MacOS/Inky npm run test:e2e ;;
             Windows) INKY_EXECUTABLE=../Inky-win32-x64/Inky.exe npm run test:e2e ;;
           esac

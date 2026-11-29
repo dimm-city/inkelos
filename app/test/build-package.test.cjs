@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-async function run(platform, fail = false, host = 'linux') {
+async function run(platform, fail = false, host = 'linux', dmgAvailable = true) {
     const packaged = [], errors = [], removed = [];
     const process = { platform: host, argv: ['node', 'build-package.js', ...(platform ? [platform] : [])], exitCode: 0,
         exit(code) { this.exitCode = code; throw new Error('exit ' + code); } };
@@ -14,7 +14,10 @@ async function run(platform, fail = false, host = 'linux') {
         if (name === 'fs') return { existsSync: () => false, rmSync: name => removed.push(name) };
         if (name === 'path') return path;
         if (name === 'child_process') return { exec(command, callback) { callback(null, '', ''); } };
-        if (name === 'appdmg') return () => { throw new Error('Unexpected DMG build'); };
+        if (name === 'appdmg') {
+            if (!dmgAvailable) throw new Error('Cannot find optional DMG native module');
+            return () => { throw new Error('Unexpected DMG build'); };
+        }
         if (name === '@electron/packager') return async options => {
             packaged.push(options); if (fail) throw new Error('Packager failed'); return [];
         };
@@ -56,4 +59,10 @@ test('default packaging contains only supported platforms', async () => {
     assert.equal(result.exitCode, 0, result.errors.join('\n'));
     assert.deepEqual(result.packaged.map(options => options.platform), ['darwin', 'win32', 'linux']);
     assert.deepEqual(result.packaged.map(options => options.arch), ['universal', 'x64', 'x64']);
+});
+test('a local macOS app build does not load optional DMG native modules', async () => {
+    const result = await run('mac', false, 'darwin', false);
+    assert.equal(result.exitCode, 0, result.errors.join('\n'));
+    assert.equal(result.packaged.length, 1);
+    assert.equal(result.packaged[0].platform, 'darwin');
 });
