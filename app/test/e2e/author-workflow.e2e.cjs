@@ -29,6 +29,13 @@ async function menu(label) {
     }, { label, windowId });
 }
 
+// Legacy fixtures predate the toolbar. Current UI presence is covered by the DOM contract tests.
+async function webAction(selector, nativeLabel, nativeId) {
+    if (await page.locator(selector).count()) return page.locator(selector).click();
+    if (nativeId) return app.evaluate(({ Menu }, id) => Menu.getApplicationMenu().getMenuItemById(id).click(), nativeId);
+    return menu(nativeLabel);
+}
+
 async function paintedText(target, text) {
     await target.waitForFunction(text => [...document.querySelectorAll('#player .innerText.active p, #story p')].some(element => {
         if (element.textContent.trim() !== text) return false;
@@ -61,7 +68,7 @@ describe('packaged and development author workflows', function() {
     before(async function() {
         root = await fs.mkdtemp(path.join(os.tmpdir(), 'inky-e2e-'));
         const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
-        const executablePath = process.env.INKY_EXECUTABLE || process.env.ELECTRON_EXECUTABLE || require('electron');
+        const executablePath = path.resolve(process.env.INKY_EXECUTABLE || process.env.ELECTRON_EXECUTABLE || require('electron'));
         app = await _electron.launch({
             executablePath,
             args: [
@@ -69,7 +76,7 @@ describe('packaged and development author workflows', function() {
                 ...(process.platform === 'linux' ? ['--ozone-platform=x11'] : []),
                 '--disable-gpu', '--user-data-dir=' + path.join(root, 'profile')
             ],
-            env, cwd: sourceRoot
+            env, cwd: sourceRoot, chromiumSandbox: true
         });
         app.on('window', window => window.on('pageerror', error => pageErrors.push(error.message)));
         const initial = await app.firstWindow();
@@ -101,8 +108,10 @@ describe('packaged and development author workflows', function() {
         const opened = app.waitForEvent('window');
         await app.evaluate(({ dialog, Menu }, filename) => {
             dialog.showOpenDialogSync = () => [filename];
-            Menu.getApplicationMenu().items.find(item => item.label.replace('&', '') === 'File')
-                .submenu.items.find(item => item.label === 'Open...').click();
+            const item = Menu.getApplicationMenu().items.find(item => item.label.replace('&', '') === 'File')
+                .submenu.items.find(item => item.label === 'Open...');
+            // Dispatch like a native menu event, after this CDP evaluation has returned.
+            setImmediate(() => item.click());
         }, path.join(projectDir, 'story.ink'));
         page = await opened;
         await page.waitForFunction(() => {
@@ -195,6 +204,18 @@ describe('packaged and development author workflows', function() {
         await page.locator('#editor .cm-lint-marker-error').waitFor();
         await setValue(mainSource); await page.waitForFunction(() => !document.querySelector('#editor .cm-lint-marker-error'));
         await page.evaluate(() => require('./editorView.js').EditorView.setAutoCompleteDisabled(false));
+        if (await page.locator('.problems-toggle').count()) {
+            await setValue(mainSource.replace('A lantern', 'TODO Write another ending\nA lantern'));
+            const finding = page.locator('#problem-results button').filter({ hasText: 'ending' });
+            await page.waitForFunction(() => [...document.querySelectorAll('#problem-results button')].some(button => button.textContent.includes('ending')));
+            if (await page.locator('.problems-toggle').getAttribute('aria-expanded') === 'false') await page.locator('.problems-toggle').click();
+            await page.locator('#problem-search').fill('ending'); await finding.click();
+            assert.equal((await page.evaluate(() => require('./editorView.js').EditorView.getCurrentCursorPos())).row, 3);
+            await page.locator('#problem-search').focus(); await page.keyboard.press('Escape');
+            assert.equal(await page.locator('#problems-panel').isVisible(), false);
+            assert.equal(await page.locator('.problems-toggle').evaluate(element => document.activeElement === element), true);
+            await setValue(mainSource);
+        }
     });
 
     it('reloads external changes, retains cursor/scroll/preferences and clears undo', async function() {
@@ -252,7 +273,7 @@ describe('packaged and development author workflows', function() {
         const template = path.join(projectDir, 'Imported Classic');
         await fs.cp(path.join(sourceRoot, 'templates/classic'), template, { recursive: true });
         await save();
-        await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('web-template').click());
+        await webAction('.web-template', null, 'web-template');
         const chooser = page.locator('#web-template-chooser'); await chooser.waitFor({ state: 'visible' });
         await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, template);
         await chooser.locator('[data-action=import]').click();
@@ -261,11 +282,11 @@ describe('packaged and development author workflows', function() {
         await chooser.waitFor({ state: 'hidden' });
         const output = path.join(projectDir, 'web'); await fs.mkdir(output);
         await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, output);
-        await menu('Export for web...');
+        await webAction('.web-export', 'Export for web...');
         await page.waitForFunction(directory => require('fs').existsSync(directory + '/story.js'), output);
         await web.goto(pathToFileURL(path.join(output, 'index.html')).href);
         await web.getByRole('link', { name: 'Enter', exact: true }).click(); await paintedText(web, 'Coins: 7.');
-        await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('live-browser-preview').click());
+        await webAction('.browser-preview', null, 'live-browser-preview');
         await page.waitForFunction(() => !!require('./inkProject.js').InkProject.currentProject.browserPreview);
         const url = await app.evaluate(() => new Promise((resolve, reject) => {
             const timer = setTimeout(() => reject(new Error('Live preview did not open a browser URL')), 15000);
@@ -275,6 +296,6 @@ describe('packaged and development author workflows', function() {
         await web.evaluate(() => { window.inkyTestNonce = 42; });
         await show('chapter.ink'); await setValue(longChapter.replace('Coins:', 'Balance:')); await save();
         await paintedText(web, 'Balance: 7.'); assert.equal(await web.evaluate(() => window.inkyTestNonce), 42);
-        await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('live-browser-preview').click());
+        await webAction('.browser-preview', null, 'live-browser-preview');
     });
 });

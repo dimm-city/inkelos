@@ -4,9 +4,14 @@ const { exec } = require('child_process');
 const packager = require('@electron/packager');
 const appdmg = process.platform == "darwin" ? require('appdmg') : null;
 
-const allPlatforms = ["mac", "win32", "win64", "linux"];
+const allPlatforms = ["mac", "win64", "linux"];
 
 const args = process.argv.slice(2);
+
+if (args.includes("win32")) {
+    console.error("Windows 32-bit builds are not supported by Electron 44 or later. Use win64.");
+    process.exit(1);
+}
 
 let shouldCodesign = false;
 let shouldZip = false;
@@ -31,7 +36,7 @@ let platforms = args.filter(arg => {
     return true;
 });
 
-platforms = platforms.length ? platforms : ["mac", "win32", "win64", "linux"];
+platforms = platforms.length ? platforms : allPlatforms;
 
 
 function runCommand(command) {
@@ -117,10 +122,6 @@ async function buildPackageForPlatform(targetPlatform) {
         outputAppDirPath = "../Inky-darwin-universal";
         finalZipOrDmgPath = "../ReleaseUpload/Inky_mac.dmg";
     }
-    else if( targetPlatform == "win32" ) {
-        outputAppDirPath = "../Inky-win32-ia32";
-        finalZipOrDmgPath = "../ReleaseUpload/Inky_windows_32.zip";
-    }
     else if( targetPlatform == "win64" ) {
         outputAppDirPath = "../Inky-win32-x64";
         finalZipOrDmgPath = "../ReleaseUpload/Inky_windows_64.zip";
@@ -170,9 +171,9 @@ async function buildPackageForPlatform(targetPlatform) {
             };
         }
     }
-    else if( targetPlatform == "win32" || targetPlatform == "win64" ) {
+    else if( targetPlatform == "win64" ) {
         opts.platform = "win32";
-        opts.arch = targetPlatform == "win32" ? "ia32" : "x64";
+        opts.arch = "x64";
         opts.icon = '../resources/Icon1024.png.ico';
         opts.win32metadata = {
             CompanyName: "inkle Ltd",
@@ -228,5 +229,6 @@ async function buildPackageForPlatform(targetPlatform) {
         }
     } catch (error) {
         console.error('Package build failed: ', error);
+        process.exitCode = 1;
     }
 })()
