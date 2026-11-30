@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const WebTemplates = require('../webTemplates.js');
+const { resolveStoryImages, copyStoryImages } = require('./storyImages');
 
 // The renderer names a compiler session, never a file for the host to read.
 function registerWebExportHandlers(ipcMain, { windows, compiler, translate = value => value }) {
@@ -52,7 +53,10 @@ function registerWebExportHandlers(ipcMain, { windows, compiler, translate = val
             .replace(/##STORY TITLE##/g, () => title)
             .replace(/##JAVASCRIPT FILENAME##/g, () => script);
 
+        const content = JSON.parse((await fs.promises.readFile(jsonFilePath, 'utf8')).replace(/^\uFEFF/, ''));
+        const images = await resolveStoryImages(content, win.mainInkAbsPath && path.dirname(win.mainInkAbsPath), template);
         await WebTemplates.copyDirectory(template, directory, [script, 'ink.js', 'index.html']);
+        await copyStoryImages(images, directory);
         await writeStory(jsonFilePath, path.join(directory, script));
         await fs.promises.copyFile(require.resolve('inkjs'), path.join(directory, 'ink.js'));
         await fs.promises.writeFile(path.join(directory, 'index.html'), html, 'utf8');

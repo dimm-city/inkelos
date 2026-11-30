@@ -1,5 +1,5 @@
 const Settings = require('../projectSettings');
-const { buildStoryMap, retargetConnection, addConnection, connectChoice, addKnot, updateTextContent, renameSection } = require('./storyMapModel');
+const { buildStoryMap, retargetConnection, addConnection, connectChoice, addKnot, updateTextContent, renameSection, updateImageProperties } = require('./storyMapModel');
 
 function createStoryMapView({ document, getProject, editor, navigate }) {
     const root = document.querySelector('#story-map-workspace'), source = document.querySelector('#editor');
@@ -205,6 +205,17 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         },
         rename(name) {
             return attempt(() => { selectedId = renameSection(files(), model.nodes.find(node => node.id === selectedId), name); activeText = null; });
+        },
+        images(values) {
+            return attempt(() => updateImageProperties(files(), model.nodes.find(node => node.id === selectedId), values));
+        },
+        async chooseImage(key) {
+            const node = model.nodes.find(node => node.id === selectedId);
+            try {
+                const relative = await require('electron').ipcRenderer.invoke('choose-story-image');
+                if (relative) return attempt(() => updateImageProperties(files(), node, { [key]: relative }));
+            } catch (failure) { error = failure.message; render(); }
+            return false;
         },
         closeEditor() {
             editing = false; pending = null; render();

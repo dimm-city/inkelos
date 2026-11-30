@@ -6,6 +6,7 @@
     import MapControls from './MapControls.svelte';
     import ConnectionControls from './ConnectionControls.svelte';
     import ContextMenu from './ContextMenu.svelte';
+    import ImageProperties from './ImageProperties.svelte';
     let { model, api } = $props();
     let nodes = $state.raw([]), edges = $state.raw([]);
     let name = $state(''), creating = $state(false), menu = $state(null);
@@ -89,6 +90,8 @@
                     <dl class="source-details"><dt>File</dt><dd>{$model.selected.filename}</dd><dt>Path</dt><dd>{$model.selected.path || 'Story entry'}</dd></dl>
                 </section>
                 {#if $model.selected.kind !== 'Function'}
+                    {#if $model.selected.kind === 'Story entry'}<ImageProperties images={$model.selected.images} background {api} />{/if}
+                    <ImageProperties images={$model.selected.images} {api} />
                     <section class="property-group connections" aria-label="Connections">
                         <div class="group-heading"><h3>Connections</h3>{#if $model.selected.kind !== 'Function'}<button onclick={() => api.beginConnection($model.selected.id)}>Connect…</button>{/if}</div>
                         {#if $model.selected.connections.length}

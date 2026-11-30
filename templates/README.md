@@ -57,6 +57,45 @@ files but preserve unrelated destination files; they do not prune obsolete asset
 Edit the template source and re-export rather than editing generated layout files.
 Browser saves depend on the player, compiled content and file location.
 
+## Story artwork
+
+In **Visual**, open the story-entry card's properties to set **Story background**.
+Open a knot, stitch or other content card's properties to set its **Content image**,
+alternative text and visible caption. **Choose image…** copies an external image
+into `media/` beside the main Ink file without overwriting existing files. An image
+already inside the project can be used directly. Save the story to update Preview.
+
+These properties are ordinary Ink tags in the source, editable from either view:
+
+```ink
+# title: A night in the city
+# background: media/city.png
+-> arrival
+
+=== arrival ===
+# IMAGE: media/doorway.webp
+# ALT: A lit doorway at the end of a dark alley.
+# scene_description: Someone has left the light on.
+The door is open.
+-> END
+```
+
+Dimm City uses the global `background` tag for the full-page artwork and `IMAGE`
+for the smaller scene figure. Without a background tag it uses the bundled art.
+Figures and captions persist until replaced, explicitly cleared (`# IMAGE:`), or
+a changed `# scene:` starts a new scene. Provide meaningful alternative text and
+a caption for narrative images; the background is decorative.
+
+Use literal local PNG, JPEG, WebP, GIF or AVIF paths with `/` separators, relative
+to the **main** Ink file, including tags in included files. Preview and full web
+export copy only the referenced project images; template images are also accepted.
+Missing files, image symlinks, paths outside the project and dynamic image tags
+are reported instead of publishing broken artwork. Other templates may interpret
+these tags differently. Keep the image files with the source when sharing a project.
+Content-only export does not copy artwork; use a full export after image changes.
+Existing customized library templates are preserved: import the updated Dimm City
+template separately if your library has an older copy of its player.
+
 ## Live browser preview
 
 Select **Preview** above the right pane to preview the selected template in Inky.

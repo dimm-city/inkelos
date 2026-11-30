@@ -431,6 +431,86 @@ describe('packaged and development author workflows', function() {
         }
     });
 
+    it('stores chosen story and knot images in Ink and renders them in preview and export', async function() {
+        const background = path.join(root, 'picked-background.png'), illustration = path.join(root, 'picked-content.png');
+        await fs.copyFile(path.join(sourceRoot, 'templates/dimm-city/cover.png'), background);
+        await fs.copyFile(path.join(sourceRoot, 'resources/inkelos.png'), illustration);
+        await webAction('.web-template', null, 'web-template');
+        const chooser = page.locator('#web-template-chooser');
+        await chooser.waitFor({ state: 'visible' });
+        const template = await chooser.locator('option').filter({ hasText: 'dimm-city — Library' }).getAttribute('value');
+        await chooser.locator('select').selectOption(template);
+        await chooser.getByRole('button', { name: 'Use template', exact: true }).click();
+        await chooser.waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: 'Visual', exact: true }).click();
+        const edit = async id => {
+            const back = page.getByRole('button', { name: 'Back to map', exact: true });
+            if (await back.isVisible()) await back.click();
+            await page.locator('.svelte-flow__node[data-id="' + id + '"]').getByRole('button', { name: /^Edit / }).click();
+        };
+        const pick = async (section, file) => {
+            await app.evaluate((_, file) => { global.inkyTestPicker = { canceled: false, filePaths: [file] }; }, file);
+            const group = page.getByRole('region', { name: section, exact: true });
+            if (!await group.locator('details').evaluate(element => element.open)) await group.locator('summary').click();
+            await group.getByRole('button', { name: 'Choose image…', exact: true }).click();
+        };
+        await edit('story.ink#');
+        await pick('Story background', background);
+        await page.waitForFunction(() => require('./inkProject').InkProject.currentProject.mainInk.getValue().includes('# background: media/picked-background.png'));
+        await edit('chapter.ink#shop');
+        await pick('Content image', illustration);
+        const alt = page.getByRole('textbox', { name: 'Image alternative text', exact: true });
+        await alt.fill('A moon behind two glowing eyes.'); await alt.blur();
+        const caption = page.getByRole('textbox', { name: 'Image caption', exact: true });
+        await caption.fill('The night watches.'); await caption.blur();
+        await save();
+        assert((await fs.readFile(path.join(projectDir, 'chapter.ink'), 'utf8')).includes('# IMAGE: media/picked-content.png'));
+        await page.getByRole('button', { name: 'Preview', exact: true }).click();
+        const preview = page.frameLocator('iframe[title="Web game preview"]');
+        await preview.locator('.world-art[style*="picked-background.png"]').waitFor({ state: 'attached' });
+        await preview.getByRole('button', { name: 'Begin story', exact: true }).click();
+        assert.match(await preview.locator('.world-art').evaluate(element => getComputedStyle(element).backgroundImage), /media\/picked-background\.png/);
+        await preview.getByRole('button', { name: 'Continue', exact: true }).click();
+        await preview.getByRole('button', { name: 'Enter', exact: true }).click();
+        await preview.getByText('Coins: 7.', { exact: true }).waitFor();
+        assert.equal(await preview.locator('#scene-image').getAttribute('alt'), 'A moon behind two glowing eyes.');
+        await preview.locator('#scene-image').evaluate(image => image.decode());
+        assert.equal(await preview.locator('#scene-description').textContent(), 'The night watches.');
+        // Source edits use the same image contract and retain the current turn.
+        await setValue((await value()).replace('media/picked-content.png', 'media/picked-background.png')); await save();
+        await page.waitForFunction(() => require('./inkProject').InkProject.currentProject.browserPreview !== null);
+        await preview.locator('#scene-image[src*="picked-background.png"]').waitFor();
+        await preview.getByText('Coins: 7.', { exact: true }).waitFor();
+        const output = path.join(projectDir, 'web'); await fs.mkdir(output);
+        await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, output);
+        await webAction('.web-export', 'Export for web...');
+        await page.waitForFunction(directory => require('fs').existsSync(directory + '/index.html'), output);
+        assert.deepEqual(await fs.readdir(path.join(output, 'media')), ['picked-background.png'], 'Only referenced project images are published');
+        await web.goto(pathToFileURL(path.join(output, 'index.html')).href);
+        await web.getByRole('button', { name: 'Begin story', exact: true }).click();
+        await web.getByRole('button', { name: 'Continue', exact: true }).click();
+        await web.getByRole('button', { name: 'Enter', exact: true }).click();
+        await web.locator('#scene-image').evaluate(image => image.decode());
+        assert.equal(await web.locator('#scene-image').getAttribute('alt'), 'A moon behind two glowing eyes.');
+        await web.locator('#save').click();
+        await web.getByRole('button', { name: 'Continue', exact: true }).click();
+        await web.getByRole('button', { name: 'Count', exact: true }).click();
+        await web.getByText('Coins: 8.', { exact: true }).waitFor();
+        await web.locator('#load').click();
+        await web.getByText('Coins: 7.', { exact: true }).waitFor();
+        await web.locator('#scene-image').evaluate(image => image.decode());
+        await web.locator('#transcript-open').click();
+        await web.locator('#transcript-lines img').first().evaluate(image => image.decode());
+        await web.locator('#transcript-close').click();
+        await web.setViewportSize({ width: 390, height: 844 });
+        assert.equal(await web.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        if (process.env.INKY_TEST_ARTIFACTS) {
+            await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, { recursive: true });
+            await web.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'story-images-phone.png'), fullPage: true });
+            await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'story-images-app.png') });
+        }
+    });
+
     it('imports a template, exports a playable game and hot updates preserve the game and browser tab', async function() {
         const template = path.join(projectDir, 'Imported Classic');
         await fs.cp(path.join(sourceRoot, 'templates/classic'), template, { recursive: true });

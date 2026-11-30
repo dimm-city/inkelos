@@ -90,6 +90,11 @@
     p.textContent = line.text;
     return p;
   }
+  function imageSource(key) {
+    if (Object.hasOwn(game.media, key)) return game.media[key];
+    if (/[\\:#?{}\[\]\r\n]/.test(key) || key.split('/').some(part => !part || part === '.' || part === '..') || !/\.(png|jpe?g|webp|gif|avif)$/i.test(key)) throw new Error(`Invalid local image: ${key}.`);
+    return key.split('/').map(encodeURIComponent).join('/');
+  }
   function setScene(context) {
     ui.scene.textContent = context.scene;
     ui['scene-description'].textContent = context.scene_description;
@@ -97,8 +102,7 @@
     ui['scene-figure'].hidden = !context.image;
     ui['scene-caption'].hidden = !!context.image || !context.scene_description;
     if (context.image) {
-      if (!Object.hasOwn(game.media, context.image)) throw new Error(`Image not bundled: ${context.image}.`);
-      ui['scene-image'].src = game.media[context.image];
+      ui['scene-image'].src = imageSource(context.image);
       ui['scene-image'].alt = context.alt;
     } else ui['scene-image'].removeAttribute('src');
   }
@@ -213,9 +217,9 @@
       const meta = contract.tags(line.tags);
       if (!line.text && !meta.image) continue;
       const item = document.createElement('div'); item.className = 'transcript-line';
-      if (meta.image && game.media[meta.image]) {
+      if (meta.image) {
         const figure = document.createElement('figure'), img = document.createElement('img');
-        img.className = 'story-image'; img.src = game.media[meta.image]; img.alt = meta.alt || '';
+        img.className = 'story-image'; img.src = imageSource(meta.image); img.alt = meta.alt || '';
         figure.append(img);
         const caption = contract.context(lines, lines.indexOf(line)).scene_description;
         if (caption) { const text = document.createElement('figcaption'); text.textContent = caption; figure.append(text); }
@@ -302,6 +306,7 @@
     ui.description.textContent = meta.description || ui.description.textContent;
     ui['cover-description'].textContent = meta.cover_description || '';
     ui['cover-description'].hidden = !meta.cover_description;
+    document.querySelector('.world-art').style.backgroundImage = meta.background ? `url(${JSON.stringify(imageSource(meta.background))})` : '';
   }
   // Only Inky's temporary browser preview supplies this bridge.
   if (window.inkyPreview) window.inkyPreview.accept(async content => {
@@ -328,7 +333,7 @@
       }
       for (const line of updated) {
         const image = contract.tags(line.tags).image;
-        if (image && !Object.hasOwn(game.media, image)) throw new Error(`Image not bundled: ${image}.`);
+        if (image) imageSource(image);
         const record = recordings[line.id];
         if (record && (record.text !== line.text || record.speaker !== line.speaker)) throw new Error(`Narration no longer matches ${line.id}. Rebuild the recordings.`);
         if (!record && game.narrationCoverage === 'complete' && line.text) throw new Error(`Missing narration for ${line.id || 'an untagged line'}.`);

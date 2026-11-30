@@ -20,6 +20,52 @@ function project(sources, action) {
 const node = (model, path) => model.nodes.find(node => node.path === path);
 const run = (command, doc) => command({ state: doc.state, dispatch: transaction => doc.dispatch(transaction) });
 
+test('story and section artwork edits are ordinary Ink tags, preserve source and support undo', () => project({
+    'main.ink': '# title: Image test\n-> room\n=== room ===\n# unrelated: keep\nA quiet room.\n-> END\n'
+}, files => {
+    const { updateImageProperties } = require('../renderer/storyMapModel');
+    const original = files[0].getValue();
+    updateImageProperties(files, node(buildStoryMap(files), ''), { background: 'media/city.png' });
+    updateImageProperties(files, node(buildStoryMap(files), 'room'), { image: 'media/room.png', alt: 'A room #1 {quiet}.', scene_description: 'A quiet room.' });
+    const runtime = new Compiler(files[0].getValue()).Compile();
+    assert(runtime.globalTags.includes('background: media/city.png'));
+    assert(runtime.TagsForContentAtPath('room').includes('IMAGE: media/room.png'));
+    assert(runtime.TagsForContentAtPath('room').includes('ALT: A room #1 {quiet}.'));
+    assert(files[0].getValue().includes('# unrelated: keep\nA quiet room.\n-> END'));
+    assert.equal(node(buildStoryMap(files), 'room').images.image, 'media/room.png');
+    assert(run(undo, files[0].document)); assert(run(undo, files[0].document));
+    assert.equal(files[0].getValue(), original);
+    const stale = node(buildStoryMap(files), 'room');
+    files[0].document.dispatch({ changes: { from: 0, insert: '// source changed\n' } });
+    assert.throws(() => updateImageProperties(files, stale, { image: 'media/room.png' }), /changed/i);
+}));
+
+test('image properties preserve inline metadata and remove duplicate image tags on stitches', () => project({
+    'main.ink': '-> room.entry\n=== room ===\n= entry\n# unrelated: keep # IMAGE: media/old.png # ALT: Old view.\n# IMAGE: media/last.png\nText.\n-> END\n'
+}, files => {
+    const { updateImageProperties } = require('../renderer/storyMapModel');
+    let section = node(buildStoryMap(files), 'room.entry');
+    assert.equal(section.images.image, 'media/last.png');
+    updateImageProperties(files, section, { image: 'media/new.png' });
+    const runtime = new Compiler(files[0].getValue()).Compile();
+    const tags = runtime.TagsForContentAtPath('room.entry');
+    assert.equal(tags.filter(tag => tag.startsWith('IMAGE:')).length, 1);
+    assert(tags.includes('unrelated: keep ')); assert(tags.includes('ALT: Old view.'));
+    section = node(buildStoryMap(files), 'room.entry');
+    updateImageProperties(files, section, { image: '' });
+    assert.equal(node(buildStoryMap(files), 'room.entry').images.image, '');
+    new Compiler(files[0].getValue()).Compile();
+}));
+
+test('image tags can be added to a final section header without a trailing newline', () => project({
+    'main.ink': '-> room\n=== room ==='
+}, files => {
+    const { updateImageProperties } = require('../renderer/storyMapModel');
+    updateImageProperties(files, node(buildStoryMap(files), 'room'), { image: 'media/room.png' });
+    assert(files[0].getValue().includes('=== room ===\n# IMAGE: media/room.png\n'));
+    new Compiler(files[0].getValue()).Compile();
+}));
+
 test('Story Map indexes real Unicode knots and stitches across files without changing source', () => project({
     'main.ink': 'INCLUDE market.ink\n-> 城市\n/*\n=== fake ===\n-> missing\n*/\n=== 城市 ===\n= plaza\nA lamp.\n-> shop\n',
     'market.ink': '=== shop ===\n-> END\n'

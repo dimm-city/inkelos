@@ -47,6 +47,9 @@ Use the existing plain JavaScript modules; a framework migration is not required
   Requests name a completed compiler session; `Inklecate` resolves its artifact
   only for the compiling window and revokes access on release or window teardown.
   Keep template-copy and destination checks in the existing `WebTemplates` module.
+- `storyImages.js` defines literal image-tag paths; its host module imports chosen
+  files and copies referenced artwork during export. Image choices remain in Ink
+  source, not project settings; templates own their visual presentation.
 
 This is an incremental boundary, not complete renderer isolation. Legacy renderer
 modules still use Node and Electron. Move a capability behind a narrow host API

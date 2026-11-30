@@ -1,5 +1,6 @@
 const { identifier } = require('./inkIdentifiers');
 const { isolateHistory } = require('@codemirror/commands');
+const { validateImagePath } = require('../storyImages');
 const nodeId = (file, path) => encodeURIComponent(file.relativePath()) + '#' + encodeURIComponent(path);
 
 // A source projection, not another Ink parser. Reuse the same tokenizer and
@@ -43,7 +44,10 @@ function buildStoryMap(files) {
             if (!rows.has(token.row)) rows.set(token.row, []);
             rows.get(token.row).push(token);
         }
-        for (const flow of flows) { flow.textBlocks = []; flow.choices = []; flow.document = doc; }
+        for (const flow of flows) {
+            flow.textBlocks = []; flow.choices = []; flow.document = doc;
+            flow.images = Object.fromEntries(leadingTags(flow, rows).filter(tag => ['background', 'image', 'alt', 'scene_description'].includes(tag.key)).map(tag => [tag.key, tag.value]));
+        }
         // Choices are ports within their owning knot/stitch, not separate graph nodes.
         // The existing tokenizer supplies weave markers; indentation has no semantic role.
         const choiceAtRow = new Map(), stack = [];
@@ -239,4 +243,55 @@ function renameSection(files, node, name) {
     return nodeId(node.file, nextPath);
 }
 
-module.exports = { buildStoryMap, retargetConnection, addConnection, connectChoice, addKnot, updateTextContent, renameSection };
+function leadingTags(node, rows) {
+    const doc = node.document, tags = [];
+    if (!rows) {
+        rows = new Map();
+        for (const token of node.file.inkMode.tokens(doc.toString())) {
+            if (!rows.has(token.row)) rows.set(token.row, []);
+            rows.get(token.row).push(token);
+        }
+    }
+    for (let row = doc.lineAt(node.bodyFrom).number; row <= doc.lines; row++) {
+        const line = doc.line(row);
+        if (line.from >= node.to) break;
+        const current = (rows.get(row - 1) || []).filter(token => token.value.trim());
+        if (!current.length || current.every(token => token.type.includes('comment'))) continue;
+        if (current[0].type !== 'tag' || line.text.slice(0, current[0].start).trim()) break;
+        const starts = []; let end = line.text.length;
+        for (let i = current[0].start; i < line.text.length; i++) {
+            if (line.text[i] === '\\') { i++; continue; }
+            if (line.text.slice(i, i + 2) === '//') { end = i; break; }
+            if (line.text[i] === '#') starts.push(i);
+        }
+        for (let i = 0; i < starts.length; i++) {
+            const stop = starts[i + 1] ?? end;
+            const match = line.text.slice(starts[i], stop).match(/^#\s*(\w+)\s*:\s*(.*)$/);
+            const wholeLine = starts.length === 1 && end === line.text.length;
+            if (match) tags.push({ key: match[1].toLowerCase(), value: match[2].trim().replace(/\\([\\#{}\[\]\/])/g, '$1'),
+                from: wholeLine ? line.from : line.from + starts[i], to: wholeLine ? Math.min(line.to + 1, doc.length) : line.from + stop });
+        }
+    }
+    return tags;
+}
+
+function updateImageProperties(files, node, values) {
+    if (!node?.file || !files.includes(node.file) || node.document !== node.file.document.state.doc) throw new Error('This section changed in source. Select it again.');
+    if (node.kind === 'Function') throw new Error('Functions do not display story images.');
+    const current = leadingTags(node), changes = [], insert = [];
+    for (const [key, value] of Object.entries(values)) {
+        if (!['background', 'image', 'alt', 'scene_description'].includes(key) || (key === 'background' && node.kind !== 'Story entry')) throw new Error('Select the story entry to set its background image.');
+        if (typeof value !== 'string' || /[\r\n]/.test(value)) throw new Error('Enter image properties on one line.');
+        if (['background', 'image'].includes(key) && value) validateImagePath(value);
+        const existing = current.filter(tag => tag.key === key);
+        const escaped = value.replace(/[\\#{}\[\]]/g, '\\$&').replace(/\/\//g, '\\/\\/');
+        const text = '# ' + (['image', 'alt'].includes(key) ? key.toUpperCase() : key) + ': ' + escaped + '\n';
+        if (existing.length === 1 && existing[0].value === value) continue;
+        if (existing.length) existing.forEach((tag, index) => changes.push({ from: tag.from, to: tag.to, insert: index ? '' : text }));
+        else insert.push(text);
+    }
+    if (insert.length) changes.push({ from: node.bodyFrom, insert: (node.bodyFrom && node.document.sliceString(node.bodyFrom - 1, node.bodyFrom) !== '\n' ? '\n' : '') + insert.join('') });
+    if (changes.length) node.file.document.dispatch({ changes, annotations: isolateHistory.of('full') });
+}
+
+module.exports = { buildStoryMap, retargetConnection, addConnection, connectChoice, addKnot, updateTextContent, renameSection, updateImageProperties };

@@ -10,6 +10,7 @@ const {Inklecate} = require("./inklecate.js");
 const { fstat } = require('original-fs');
 const { createWebActions } = require('./webActions.js');
 const { registerWebExportHandlers } = require('./webExporter.js');
+const { registerStoryImageHandlers } = require('./storyImages.js');
 const { registerSourcePersistenceHandlers } = require('./sourcePersistence.js');
 const { registerRecoveryHandlers } = require('./sourceRecovery.js');
 const { createUpdates } = require('./updates.js');
@@ -37,6 +38,7 @@ registerWebExportHandlers(ipcMain, {
     windows: ProjectWindow, compiler: Inklecate, translate: text => i18n._(text)
 });
 registerSourcePersistenceHandlers(ipcMain, { windows: ProjectWindow, dialog });
+registerStoryImageHandlers(ipcMain, { windows: ProjectWindow, dialog });
 registerRecoveryHandlers(ipcMain, {
     windows: ProjectWindow, directory: require('path').join(app.getPath('userData'), 'recovery')
 });
