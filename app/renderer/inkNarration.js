@@ -104,6 +104,13 @@ function draftBlock(block, text, content, start) {
     annotateBlock(draft, block.defaults, block.ids);
     return draft;
 }
+// Story defaults can change without editing this file. Keep the live prose
+// draft (including trailing spaces) while refreshing its resolved metadata.
+function refreshNarration(block, context, ids = block.ids) {
+    return { ...block, context, defaults: resolve(context), ids,
+        paragraphs: (block.paragraphs || []).map(paragraph => ({ ...paragraph,
+            automaticNarration: resolve(context, { speaker: paragraph.own.speaker }), ...resolve(context, paragraph.own) })) };
+}
 
 function current(block) {
     if (!block?.file || block.document !== block.file.document.state.doc) throw new Error('This content changed in source. Select it again.');
@@ -188,4 +195,4 @@ function renderText(block, text) {
         return value + suffix;
     }).join('\n');
 }
-module.exports = { appendText, annotateNarration, editDefaults, editParagraph, editCatalog, renderText, draftBlock };
+module.exports = { appendText, annotateNarration, editDefaults, editParagraph, editCatalog, renderText, draftBlock, refreshNarration };

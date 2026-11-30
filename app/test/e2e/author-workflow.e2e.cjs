@@ -6,6 +6,7 @@ const { pathToFileURL } = require('node:url');
 const vm = require('node:vm');
 const { Story } = require('inkjs');
 const { _electron, chromium } = require('playwright-core');
+const { trackSourceLifecycle } = require('./source-lifecycle.cjs');
 
 const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
 const mainSource = '# title: Inky regression story\nINCLUDE chapter.ink\nVAR coins = 0\nA lantern glows.\n* [Enter]\n  ~ coins = 7\n  -> shop\n';
@@ -160,6 +161,7 @@ describe('packaged and development author workflows', function() {
             await page.waitForFunction(() => document.querySelector('#compile-status').textContent === 'Ready');
         }
         context = await browser.newContext(); web = await context.newPage();
+        await trackSourceLifecycle(page);
         testStage = 'project ready';
     });
 
@@ -170,7 +172,7 @@ describe('packaged and development author workflows', function() {
                 this.currentTest.title.replace(/[^a-z0-9]+/gi, '-') + '.png'), fullPage: true });
             const details = await page.evaluate(() => {
                 const project = require('./inkProject.js').InkProject.currentProject;
-                return { sourceEditorDOM: document.querySelector('#editor')?.outerHTML?.slice(0, 1000), status: document.querySelector('#author-status')?.textContent,
+                return { sourceLifecycle: window.sourceLifecycle, sourceEditorDOM: document.querySelector('#editor')?.outerHTML?.slice(0, 1000), status: document.querySelector('#author-status')?.textContent,
                     position: require('./editorView.js').EditorView.getCurrentCursorPos(),
                     scroll: document.querySelector('#editor .cm-scroller')?.scrollTop,
                     documentFocused: document.hasFocus(), compileStatus: document.querySelector('#compile-status')?.textContent,
@@ -581,6 +583,16 @@ describe('packaged and development author workflows', function() {
         await chooseLine(1); assert.match(await paragraph.locator('.narration-hint').textContent(), /Character: Medic.*grete/);
         await chooseLine(2); assert.equal(await voice.inputValue(), 'grete');
         for (const id of ids) assert((await value()).includes('# id: ' + id));
+        await page.getByRole('button', { name: 'Back to map', exact: true }).click();
+        await page.locator('.svelte-flow__node[data-id="chapter.ink#shop"]').getByRole('button', { name: /^Edit / }).click();
+        await defaults.locator('summary').click();
+        await defaults.getByRole('combobox', { name: 'Default character', exact: true }).selectOption('Medic');
+        await chooseLine(1);
+        assert.match(await paragraph.locator('.narration-hint').textContent(), /Character: Medic.*grete/);
+        await page.locator('#story-settings').click();
+        await page.getByRole('combobox', { name: 'Voice for Medic', exact: true }).selectOption('samantha');
+        await page.getByRole('button', { name: '← Back to editor', exact: true }).click();
+        assert.match(await paragraph.locator('.narration-hint').textContent(), /Character: Medic.*samantha/, 'A main-file mapping edit must refresh the unchanged include currently being edited');
         await save();
         const jsonTarget = path.join(projectDir, 'voices.json');
         await app.evaluate((_, file) => { global.inkyTestPicker = { canceled: false, filePath: file }; }, jsonTarget);

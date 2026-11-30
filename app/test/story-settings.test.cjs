@@ -7,7 +7,7 @@ const { InkDocument } = require('../renderer/inkDocument');
 const { InkFileSymbols } = require('../renderer/inkFileSymbols');
 const { buildStoryMap } = require('../renderer/storyMapModel');
 const { storySettings, editCatalog } = require('../renderer/inkStorySettings');
-const { editDefaults, editParagraph } = require('../renderer/inkNarration');
+const { editDefaults, editParagraph, refreshNarration } = require('../renderer/inkNarration');
 
 function project(main, chapter, run) {
     const files = [main, chapter].map((text, i) => {
@@ -83,4 +83,14 @@ test('the exported player resolves the same character voices as the source edito
     const lines = [];
     while (story.canContinue) { story.Continue(); const line = contract.readLine(story); if (line.text) lines.push([line.speaker, line.voice]); }
     assert.deepEqual(lines, [['Medic', 'sadie'], ['Radio', 'grete'], ['Medic', 'sadie'], ['Narrator', 'samantha']]);
+}));
+
+test('refreshing story inheritance retains an included writing draft and its source ranges', () => project(main, chapter, ({ nodes, section }) => {
+    editCatalog(nodes(), catalog);
+    const block = section('clinic').textBlocks[0], draft = { ...block, text: block.text + '  \n' };
+    const refreshed = refreshNarration(draft, { ...block.context, characters: [{ name: 'Medic', voice: 'grete' }] });
+    assert.equal(refreshed.text, draft.text); assert.equal(refreshed.document, draft.document);
+    assert.equal(refreshed.from, draft.from); assert.equal(refreshed.to, draft.to);
+    assert.deepEqual(refreshed.paragraphs.map(p => p.id), draft.paragraphs.map(p => p.id));
+    assert.equal(refreshed.paragraphs[0].voice, 'grete');
 }));

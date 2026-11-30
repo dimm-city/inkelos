@@ -1,6 +1,6 @@
 const Settings = require('../projectSettings');
 const { buildStoryMap, retargetConnection, addConnection, connectChoice, addKnot, updateTextContent, renameSection, updateImageProperties } = require('./storyMapModel');
-const { editDefaults, editParagraph } = require('./inkNarration');
+const { editDefaults, editParagraph, refreshNarration } = require('./inkNarration');
 const { storySettings, editCatalog } = require('./inkStorySettings');
 
 function createStoryMapView({ document, getProject, editor, navigate }) {
@@ -109,6 +109,8 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
             if (editing && selected?.file && (!activeText || activeText.file !== selected.file || activeText.document !== selected.file.document.state.doc)) {
                 // Keep the mounted text editor (and focus) through source history/property edits.
                 activeText = selected.textBlocks.find(block => block.from === activeText?.from) || selected.textBlocks[0];
+            } else if (editing && activeText) {
+                activeText = refreshNarration(activeText, selected.narrationContext, selected.textBlocks[0].ids);
             }
         } catch (failure) { error = failure.message; }
         render();
