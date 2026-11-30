@@ -152,6 +152,9 @@ function renderText(block, text) {
     }
     return text.split('\n').map((value, index) => {
         let suffix = suffixes.get(index + 1) || '';
+        // A cleared paragraph has no voice assignment. Leaving its overrides
+        // on a tag-only line would turn them into section defaults in Ink.
+        if (!value.trim()) suffix = suffixWith(suffix, { speaker: null, voice: null });
         if (value.trim() && (block.defaults?.voice || block.rows.some(row => row.id)) && !metadata(suffix).id) suffix = suffixWith(suffix, { id: uniqueId(block.ids) });
         return value + suffix;
     }).join('\n');

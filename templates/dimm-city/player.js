@@ -78,11 +78,15 @@
       if (game.narrationCoverage === 'complete' && line.text) throw new Error(`Missing narration for ${line.id || 'an untagged line'}.`);
       return;
     }
-    if (record.text !== line.text || record.speaker !== line.speaker) throw new Error(`Narration no longer matches ${line.id}. Rebuild from reviewed words and recordings.`);
+    if (!matchesRecording(line, record)) throw new Error(`Narration no longer matches ${line.id}. Rebuild from reviewed words and recordings.`);
     audio.src = record.src;
     audio.dataset.lineId = line.id;
     voiceStatus(soundOn ? 'Narration ready.' : 'Sound is off.', 'Play narration');
     if (autoplay && soundOn) playVoice();
+  }
+  function matchesRecording(line, record) {
+    const voice = line.voice || game.narrationCast?.[line.speaker];
+    return record.text === line.text && record.speaker === line.speaker && (!voice || record.voice === voice);
   }
   function paragraph(line) {
     const p = document.createElement('p');
@@ -162,7 +166,7 @@
         await new Promise(resolve => setTimeout(resolve, 0));
         runtime.ContinueAsync(16);
       }
-      output.push(contract.line(runtime.currentText || '', runtime.currentTags || []));
+      output.push(contract.readLine(runtime));
       if (++count > 2000 || performance.now() > deadline) throw new Error('Too much output before a choice. Check story flow.');
     }
     return output;
@@ -335,7 +339,7 @@
         const image = contract.tags(line.tags).image;
         if (image) imageSource(image);
         const record = recordings[line.id];
-        if (record && (record.text !== line.text || record.speaker !== line.speaker)) throw new Error(`Narration no longer matches ${line.id}. Rebuild the recordings.`);
+        if (record && !matchesRecording(line, record)) throw new Error(`Narration no longer matches ${line.id}. Rebuild the recordings.`);
         if (!record && game.narrationCoverage === 'complete' && line.text) throw new Error(`Missing narration for ${line.id || 'an untagged line'}.`);
       }
     }

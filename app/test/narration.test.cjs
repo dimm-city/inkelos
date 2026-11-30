@@ -126,3 +126,15 @@ test('merging paragraphs keeps both source comments and unrelated tags', () => p
     for (const value of ['# CLASS: first', '# custom: keep', '// first note', '// second note']) assert(file.getValue().includes(value));
     new Compiler(file.getValue()).Compile();
 }));
+
+test('clearing the first paragraph cannot turn its voice override into section defaults', () => project(source, ({ file, graph, section }) => {
+    editDefaults(graph().nodes, section(''), { voice: 'samantha' });
+    editParagraph(graph().nodes, section('clinic').textBlocks[0], 0, { speaker: 'Medic', voice: 'sadie' });
+    let block = section('clinic').textBlocks[0], id = block.paragraphs[0].id;
+    block = updateTextContent([file], block, block.text.replace('The room is quiet.', ''));
+    assert.equal(section('clinic').narration.voice, 'samantha');
+    assert.equal(section('clinic').textBlocks[0].paragraphs[0].speaker, 'Narrator');
+    block = updateTextContent([file], block, 'A new opening.' + block.text);
+    assert.equal(block.paragraphs[0].id, id);
+    new Compiler(file.getValue()).Compile();
+}));

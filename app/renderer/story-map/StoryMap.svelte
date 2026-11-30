@@ -85,10 +85,9 @@
         <div class="inspector-properties">
             {#if $model.selected}
                 <section class="property-group" aria-label="Section properties">
-                    <h3>Section</h3>
                     <label class="field">Name<input aria-label="Section name" value={$model.selected.title} readonly={!['Knot','Stitch'].includes($model.selected.kind)} onchange={event => { if (!api.rename(event.currentTarget.value)) event.currentTarget.value = $model.selected.title; }} /></label>
                     {#if $model.selected.parameters}<label class="field">Parameters<input readonly value={$model.selected.parameters} /></label>{/if}
-                    <dl class="source-details"><dt>File</dt><dd>{$model.selected.filename}</dd><dt>Path</dt><dd>{$model.selected.path || 'Story entry'}</dd></dl>
+                    <dl class="source-details"><dt>File</dt><dd title={$model.selected.filename}>{$model.selected.filename}</dd><dt>Path</dt><dd title={$model.selected.path || 'Story entry'}>{$model.selected.path || 'Story entry'}</dd></dl>
                 </section>
                 {#if $model.selected.kind !== 'Function'}
                     <NarrationControls node={$model.selected} {api} />
@@ -110,6 +109,7 @@
             <section class="content-section" aria-label="Text editor">
                 <div class="content-heading">
                     <h3>Text content</h3>
+                    <span class="content-note" title="Voice assignments are stored in Ink. Generate audio separately after changing text or voices.">Audio generated separately</span>
                     {#if $model.selected.textBlocks.length > 1}<label class="block-picker">Content block<select aria-label="Text block" value={$model.text.from} onchange={event => api.selectText(Number(event.currentTarget.value))}>
                         {#each $model.selected.textBlocks as block, index (block.from)}<option value={block.from}>{index + 1}: {block.text.slice(0, 45)}</option>{/each}
                     </select></label>{/if}
@@ -134,36 +134,39 @@
     input[readonly] { background: var(--ui-raised); color: var(--ui-muted); }
     .map-inspector { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ui-raised); color: var(--ui-text); font: 13px/1.5 system-ui, sans-serif; }
     .map-inspector[hidden] { display: none; }
-    .inspector-header { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; background: var(--ui-surface); border-bottom: 1px solid var(--ui-border); }
+    .inspector-header { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 16px; background: var(--ui-surface); border-bottom: 1px solid var(--ui-border); }
     .selection-heading { min-width: 0; }
     .section-kind { margin: 0 0 2px; color: var(--ui-muted); font-size: 11px; }
-    h2 { margin: 0; font-size: 19px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    h2 { margin: 0; font-size: 17px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     h3 { margin: 0; font-size: 13px; line-height: 1.5; font-weight: 600; }
     .back-to-map { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; }
     .back-to-map span { font-size: 16px; line-height: 1; }
     .inspector-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
-    .inspector-properties { flex: 0 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 20px 28px; padding: 20px; }
-    .property-group { min-width: 0; display: flex; flex-direction: column; align-self: start; gap: 12px; }
-    .group-heading { display: flex; min-height: 32px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-    .property-group > h3 { display: flex; min-height: 32px; align-items: center; }
-    .field { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; font-size: 12px; font-weight: 500; }
+    .inspector-properties { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0; padding: 4px 16px 12px; }
+    .property-group { min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 0; }
+    .property-group:first-child { border-bottom: 1px solid var(--ui-border); }
+    .group-heading { display: flex; min-height: 30px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .field { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; font-size: 11px; font-weight: 500; }
+    .connections .field { grid-template-columns: 130px minmax(0, 1fr); }
     .field input, .field select { width: 100%; font-size: 13px; font-weight: 400; }
     .empty-connections { margin: 0; color: var(--ui-muted); font-size: 12px; }
-    .source-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 11px; color: var(--ui-muted); }
+    .source-details { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 2px 8px; margin: 0; font-size: 10px; color: var(--ui-muted); }
     .source-details dt, .source-details dd { margin: 0; overflow-wrap: anywhere; }
-    .source-details dd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .source-details dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
     .map-error { flex: 0 0 auto; box-sizing: border-box; max-height: 25%; overflow: auto; margin: 0; padding: 10px 12px; border-left: 3px solid var(--ui-error); color: var(--ui-error); background: var(--ui-surface); overflow-wrap: anywhere; }
-    .content-section { flex: 1 0 360px; min-height: 360px; display: flex; flex-direction: column; margin: 0 20px 20px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); overflow: hidden; }
+    .content-section { flex: 1 0 280px; min-height: 280px; display: flex; flex-direction: column; margin: 0 16px 16px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); overflow: hidden; }
     .content-section:focus-within { border-color: var(--ui-focus); box-shadow: 0 0 0 1px var(--ui-focus); }
-    .content-heading { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--ui-border); }
+    .content-heading { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--ui-border); }
+    .content-note { margin-left: auto; color: var(--ui-muted); font-size: 10px; }
     .block-picker { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--ui-muted); font-size: 11px; }
     .block-picker select { max-width: 240px; flex: 1; }
     :global(#story-map-workspace:focus-visible) { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
     :global(#story-map-workspace :focus-visible) { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
     @container (max-width: 380px) {
         .inspector-header { padding: 12px; gap: 10px; align-items: start; }
-        .inspector-properties { padding: 16px 12px; gap: 16px; }
-        .content-section { margin: 0 12px 12px; min-height: 440px; flex-basis: 440px; }
+        .inspector-properties { padding: 4px 12px 10px; }
+        .field, .connections .field { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+        .content-section { margin: 0 12px 12px; min-height: 340px; flex-basis: 340px; }
         .back-to-map { padding: 6px; font-size: 11px; }
         .content-heading { padding: 10px 12px; }
     }

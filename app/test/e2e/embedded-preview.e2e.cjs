@@ -133,9 +133,12 @@ describe('embedded Debug and Web author workflow', function() {
                 await page.waitForFunction(theme => theme === 'main' ? !document.querySelector('.window').matches('.dark,.contrast,.focus') :
                     document.querySelector('.window').classList.contains(theme), theme);
                 assert.equal(await frame.locator('body').evaluate(() => window.previewNonce), 123, 'Theme/viewport changes must not reload Web runtime');
-                await page.waitForFunction(() => Math.abs(document.querySelector('.preview-modes').getBoundingClientRect().left - document.querySelector('#preview-pane').getBoundingClientRect().left) < 1);
-                const modes = await page.locator('.preview-modes').boundingBox(), toolbar = await page.locator('#preview-toolbar').boundingBox();
-                const pane = await page.locator('#preview-pane').boundingBox();
+                await page.waitForFunction(() => {
+                    const modes = document.querySelector('.preview-modes').getBoundingClientRect(), pane = document.querySelector('#preview-pane').getBoundingClientRect();
+                    return Math.abs(modes.left - pane.left) < 1 && Math.abs(modes.width - pane.width) < 1;
+                });
+                // Measure one rendered frame; native resizing can run between protocol calls.
+                const [modes, toolbar, pane] = await page.evaluate(() => ['.preview-modes', '#preview-toolbar', '#preview-pane'].map(selector => document.querySelector(selector).getBoundingClientRect().toJSON()));
                 assert(Math.abs(modes.width - pane.width) < 1, 'Preview controls share the actual pane width');
                 assert(modes.y >= toolbar.y && modes.y + modes.height <= toolbar.y + toolbar.height + 1);
                 if (process.env.INKY_TEST_ARTIFACTS) await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, `embedded-web-${width}-${theme}.png`) });

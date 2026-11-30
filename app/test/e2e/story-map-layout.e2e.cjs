@@ -14,7 +14,7 @@ test('story inspector keeps properties, errors and writing usable at narrow/shor
     let page;
     try {
         const cases = [[820,850,'','normal'], [560,850,'dark','connections'], [330,420,'dark','long-title'],
-            [330,420,'contrast','error'], [560,420,'focus','empty'], [330,850,'','connections'], [820,850,'contrast','multiple']];
+            [330,420,'contrast','error'], [560,420,'focus','empty'], [330,850,'','connections'], [820,850,'contrast','multiple'], [330,850,'dark','multiple']];
         for (const [width, height, theme, variant] of cases) {
             page = await browser.newPage({ viewport: { width, height } });
             const errors = []; page.on('pageerror', error => errors.push(error.message));
@@ -23,16 +23,22 @@ test('story inspector keeps properties, errors and writing usable at narrow/shor
             await page.addScriptTag({ content: 'var exports = {};' + bundle + ';window.storyMap = exports;' });
             await page.evaluate(variant => {
                 const title = variant === 'long-title' ? 'an_exceptionally_long_knot_name_that_must_remain_readable_without_overflow' : 'night_market';
-                const text = { from: 0, text: 'Rain falls over the night market.\nThe lantern keeper is still waiting.' };
+                const text = { from: 0, text: 'Rain falls over the night market.\nThe lantern keeper is still waiting.',
+                    defaults: { speaker: 'Narrator', voice: 'samantha' }, paragraphs: [
+                        { from: 0, text: 'Rain falls over the night market.', index: 0, id: 'market_rain', own: { speaker: 'Medic' }, speaker: 'Medic', voice: 'samantha' },
+                        { from: 34, text: 'The lantern keeper is still waiting.', index: 1, id: 'market_keeper', own: { speaker: 'Medic', voice: 'sadie' }, speaker: 'Medic', voice: 'sadie' }
+                    ] };
                 const blocks = variant === 'multiple' ? [text, { from: 100, text: 'A second paragraph beyond the choice.' }] : [text];
                 const selected = { id: 'night_market', title, kind: 'Knot', filename: 'chapters/the-night-market-and-the-lantern-keeper.ink', path: title,
+                    ownNarration: {}, inheritedNarration: { speaker: 'Narrator', voice: 'samantha' }, narrationOptions: { speakers: ['Narrator', 'Medic'], voices: ['samantha', 'sadie'] },
                     connections: variant === 'empty' ? [] : [{ id: 'c', destination: 'home', kind: 'Divert', row: 23 }], textBlocks: blocks };
                 const model = { nodes: [{ id: 'home', data: { title: 'home', path: 'home', kind: 'Knot' }, type: 'story', position: { x: 0, y: 0 } }],
                     edges: [], selected, connection: null, pending: null,
                     error: variant === 'error' ? 'This name is also used in logic or metadata. Rename it in Source. '.repeat(12) : null,
                     editing: true, text, textKey: 'text' };
+                window.narrationEdits = [];
                 const instance = window.storyMap.mountStoryMap(document.querySelector('#story-map-workspace'), {
-                    editText(block, text) { return { ...block, text }; }, history() { return false; }
+                    editText(block, text) { return { ...block, text }; }, history() { return false; }, narrationDefaults() { return false; }, paragraphNarration(block, index, fields) { window.narrationEdits.push(fields); return false; }, images() { return false; }
                 });
                 instance.update(model);
             }, variant);
@@ -42,6 +48,26 @@ test('story inspector keeps properties, errors and writing usable at narrow/shor
                 const host = document.querySelector('.text-content-editor'), editor = host.querySelector('.cm-editor');
                 return { viewport: innerWidth, scrollWidth: document.documentElement.scrollWidth, host: host.getBoundingClientRect().height, editor: editor.getBoundingClientRect().height };
             });
+            const narrationWidth = await page.locator('.paragraph-controls').evaluate(el => ({
+                strip: el.getBoundingClientRect().width, parent: el.parentElement.clientWidth
+            }));
+            assert(Math.abs(narrationWidth.strip - narrationWidth.parent) < 1,
+                `${width}px ${variant}: paragraph narration must span the writing card (${JSON.stringify(narrationWidth)})`);
+            await page.getByRole('combobox', { name: 'Paragraph voice', exact: true }).fill('sadie');
+            const voice = page.getByRole('combobox', { name: 'Paragraph voice', exact: true });
+            assert.equal(await voice.inputValue(), 'sadie');
+            assert.match(await page.locator('.paragraph-controls .narration-hint').textContent(), /Enter to apply/,
+                'Pending input must not show the previous inherited-voice status');
+            if (width === 820 && variant === 'normal' && process.env.INKY_TEST_ARTIFACTS) {
+                await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, { recursive: true });
+                await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'inspector-pending-voice.png') });
+            }
+            await voice.press('Enter');
+            assert.deepEqual(await page.evaluate(() => window.narrationEdits), [{ voice: 'sadie' }], 'Enter commits a voice edit once');
+            await voice.fill('grete'); await voice.press('Escape');
+            assert.equal(await voice.inputValue(), 'samantha', 'Escape restores the committed voice');
+            assert.deepEqual(await page.evaluate(() => window.narrationEdits), [{ voice: 'sadie' }], 'Cancel must not write source');
+            assert(await voice.evaluate(el => el === document.activeElement), 'Keyboard commit/cancel should retain field focus');
             assert(layout.scrollWidth <= layout.viewport, `${width}px ${variant}: horizontal overflow`);
             assert(Math.abs(layout.host - layout.editor) < 1, 'CodeMirror must fill the writing surface, including its blank area');
             assert(await page.locator('.map-canvas').evaluate(el => el.inert), 'covered graph controls must not remain in the tab order');
@@ -54,6 +80,12 @@ test('story inspector keeps properties, errors and writing usable at narrow/shor
                 await alert.focus(); await page.keyboard.press('ArrowDown');
                 await page.waitForFunction(() => document.querySelector('.map-error').scrollTop > 0);
             }
+            if (width === 820 && variant === 'normal') {
+                assert(await page.locator('.inspector-properties').evaluate(el => el.getBoundingClientRect().height < 310),
+                    'Closed optional properties should leave the writing surface visible');
+                if (process.env.INKY_TEST_ARTIFACTS) { await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, { recursive: true }); await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'inspector-compact-default.png') }); }
+            }
+            for (const summary of await page.locator('.inspector-properties summary').all()) await summary.click();
             for (const control of await page.locator('.map-inspector input:enabled,.map-inspector select:enabled,.map-inspector button:enabled,.map-inspector summary').all()) {
                 await control.focus();
                 const box = await control.boundingBox();

@@ -79,7 +79,11 @@ choose its **Speaker** and **Voice ID** without leaving the writing surface.
 The lists suggest values already used in this project, and accept any provider
 voice ID. An inherited voice is identified below the controls. **Use section
 defaults** removes just that paragraph's overrides. Explicit overrides get a
-small gutter label; the full label is available in its tooltip.
+small gutter label; the full label is available in its tooltip. While typing,
+the row marks an unapplied edit: Enter applies it and Escape restores the current
+assignment. The paragraph heading’s tooltip shows its stable ID. Optional section
+properties use compact disclosure rows with the current voice/image summarized
+when closed.
 
 Each logical prose line is a narration unit. Screen wrapping does not create
 another unit; Enter creates another spoken paragraph in the same section.
@@ -102,15 +106,17 @@ The courier nods. # id: line_ebc9833a9e61
 The controls resolve paragraph override → stitch default → knot default → story
 default. An override never carries into the next paragraph or sibling section.
 These are application metadata conventions; Ink itself does not supply voice
-inheritance. A narration generator must resolve those scopes when choosing clips.
-Speech generation remains a separate tool; these authoring controls do not call
-a service or synthesize audio automatically. Older cast-based generators need
-voice-tag support or an adapter to use these assignments.
+inheritance. Narration tools must resolve the same scopes when choosing clips;
+source voices take precedence over cast/environment fallbacks. Speech generation
+remains a separate tool: the authoring controls do not call a service or
+synthesize audio automatically.
 
 Setting narration defaults adds missing stable IDs to affected prose, including
 loaded includes for a story default. Existing IDs are retained. Text edits keep
 the IDs, splits get a new ID, and merging paragraphs keeps the first ID. Changes
-share each file's normal source undo history. Source edits update the controls
+share each file's normal source undo history. Clearing a paragraph’s text also
+clears its speaker/voice overrides, so empty tag lines cannot become section
+defaults. Source edits update the controls
 when returning to Visual; no second narration configuration is created.
 
 Changing text, speaker or voice requires the associated audio to be regenerated
