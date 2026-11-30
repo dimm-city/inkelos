@@ -6,7 +6,7 @@
   "main": "main-process/main.js",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dimm-city/inky.git"
+    "url": "git+https://github.com/dimm-city/inkelos.git"
   },
   "scripts": {
     "postinstall": "node ../build/createDocumentnavigation.js && markdown-html resources/Documentation/WritingWithInk.md -s resources/Documentation/documentation.css -o renderer/documentation/embedded.html && npm run build:map",
@@ -27,9 +27,9 @@
   "author": "Dimm City",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/dimm-city/inky/issues"
+    "url": "https://github.com/dimm-city/inkelos/issues"
   },
-  "homepage": "https://github.com/dimm-city/inky",
+  "homepage": "https://github.com/dimm-city/inkelos",
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",

@@ -50,7 +50,7 @@ whether to restore or discard it.
 
 Inky has been used extensively on multiple projects by different developers. Nevertheless, it isn't as robust or feature complete as many other text editors you may have used, since it's specialist software made by game developers in their spare time.
 
-The informal [TODO.md](TODO.md) lists some missing features and known issues. If you want to discuss one, or request a new fix or feature, please [create a github issue](https://github.com/dimm-city/inky/issues).
+The informal [TODO.md](TODO.md) lists some missing features and known issues. If you want to discuss one, or request a new fix or feature, please [create a github issue](https://github.com/dimm-city/inkelos/issues).
 
 To keep up to date with the latest news about ink [sign up for the mailing list](http://www.inklestudios.com/ink#signup).
 
@@ -58,7 +58,7 @@ To keep up to date with the latest news about ink [sign up for the mailing list]
 
 ### Mac, Windows and Linux
 
-[Download the latest release](https://github.com/dimm-city/inky/releases/latest)
+[Download the latest release](https://github.com/dimm-city/inkelos/releases/latest)
 
 ## Project settings file
 
@@ -131,7 +131,7 @@ Inkelos includes a copy of **inklecate**, the command line **ink** compiler.
 See [Maintaining the fork](ARCHITECTURE.md) for component ownership, CSS conventions
 and regression-testing guidance.
 
-Take a look at the [issues page](https://github.com/dimm-city/inky/issues) for an issue with a "help wanted" label. We try to provide some basic instructions on how to get started with the development of the feature whenever we add the label.
+Take a look at the [issues page](https://github.com/dimm-city/inkelos/issues) for an issue with a "help wanted" label. We try to provide some basic instructions on how to get started with the development of the feature whenever we add the label.
 
 To develop or build the project, install Node.js 24 and Git LFS. The Ink compiler binaries
 are included through LFS; a Mono installation is not required.
