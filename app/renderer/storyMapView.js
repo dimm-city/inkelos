@@ -308,6 +308,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
     function showStorySettings() {
         settingsOpen = true; source.hidden = true; root.hidden = true; settingsRoot.hidden = false;
         settingsButton.setAttribute('aria-pressed', 'true');
+        for (const button of buttons) button.setAttribute('aria-pressed', 'false');
         if (!settingsComponent) settingsComponent = require('./story-map/generated/story-map.cjs').mountStorySettings(settingsRoot, api);
         refresh();
         requestAnimationFrame(() => settingsRoot.querySelector('button')?.focus());
@@ -316,6 +317,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         if (!settingsOpen) return;
         settingsOpen = false; settingsRoot.hidden = true; source.hidden = open; root.hidden = !open;
         settingsButton.setAttribute('aria-pressed', 'false');
+        for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.authorMode === (open ? 'map' : 'source')));
         if (!open) { editor.resize(); editor.focus(); } else focusCanvas();
     }
     settingsButton.addEventListener('click', showStorySettings);

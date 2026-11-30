@@ -516,6 +516,7 @@ describe('packaged and development author workflows', function() {
         await setValue('# title: Voice editor\nINCLUDE chapter.ink\nVAR coins = 0\n-> clinic\n=== clinic ===\nA lantern glows.\nDid you bring the supplies?\nThe courier nods.\n-> END\n');
         await show('chapter.ink');
         await page.locator('#story-settings').click();
+        assert.equal(await page.getByRole('button', { name: 'Source', exact: true }).getAttribute('aria-pressed'), 'false');
         await page.locator('.manage-voices summary').click();
         for (const id of ['samantha', 'sadie', 'grete', 'unused']) {
             await page.getByRole('button', { name: '+ Add voice…', exact: true }).click();
@@ -532,6 +533,7 @@ describe('packaged and development author workflows', function() {
         assert(!(await value()).includes('character_voice'), 'Settings must write the main file, not the active include');
         await page.getByRole('button', { name: '← Back to editor', exact: true }).click();
         assert(await page.locator('#editor .cm-content').isVisible());
+        assert.equal(await page.getByRole('button', { name: 'Source', exact: true }).getAttribute('aria-pressed'), 'true');
         await show('story.ink'); await page.getByRole('button', { name: 'Visual', exact: true }).click();
         const edit = async () => {
             const back = page.getByRole('button', { name: 'Back to map', exact: true });
