@@ -437,8 +437,9 @@ ipc.handle('set-pane-layout', (event, layout) => {
     if (!win || !event.senderFrame || event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Pane settings must originate from a project main frame.');
     }
-    if (!layout || !Object.keys(layout).length || Object.entries(layout).some(([key, ratio]) =>
-        !['sidebar', 'editor'].includes(key) || !Number.isFinite(ratio) || ratio <= 0 || ratio >= 1)) {
+    if (!layout || !Object.keys(layout).length || Object.entries(layout).some(([key, value]) =>
+        ['sidebarCollapsed', 'previewCollapsed'].includes(key) ? typeof value !== 'boolean' :
+            !['sidebar', 'editor'].includes(key) || !Number.isFinite(value) || value <= 0 || value >= 1)) {
         throw new Error('Invalid pane layout.');
     }
     ProjectWindow.addOrChangeViewSetting('paneLayout', layout);

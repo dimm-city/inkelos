@@ -31,3 +31,21 @@
   flex: 0 0 1px;
   align-self: stretch;
 }
+
+/* Collapsed rails override a pane's saved width; expanding reveals that width again. */
+#main { --panel-rail-width: 36px; }
+.panel-rail-label { display: none; }
+.pane-toolbar .panel-collapse { margin-left: auto; flex: 0 0 28px; min-width: 28px; padding: 4px; }
+#preview-toolbar .panel-collapse { margin-left: 0; }
+.workspace-pane.panel-collapsed { background: var(--ui-toolbar); }
+.panel-collapsed > :not(.pane-toolbar):not(.panel-rail-label),
+.panel-collapsed > .pane-toolbar > :not(.panel-collapse) { display: none !important; }
+.panel-collapsed > .pane-toolbar { justify-content: center; padding: 4px; }
+.panel-collapsed > .pane-toolbar .panel-collapse { margin: 0; }
+.panel-collapsed > .panel-rail-label { display: block; align-self: center; writing-mode: vertical-rl; margin-top: 16px; color: var(--ui-muted); font: 11px system-ui, sans-serif; letter-spacing: .04em; }
+.sidebar.panel-collapsed { width: var(--panel-rail-width) !important; }
+.sidebar.panel-collapsed ~ .twopane { left: var(--panel-rail-width) !important; }
+.sidebar.panel-collapsed + .split,
+.twopane:has(> #preview-pane.panel-collapsed) > .split { display: none !important; }
+#preview-pane.panel-collapsed { flex: 0 0 var(--panel-rail-width); border-left: 1px solid var(--ui-border); }
+.twopane:has(> #preview-pane.panel-collapsed) > #author-pane { flex: 1 1 0; }

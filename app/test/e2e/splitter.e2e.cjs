@@ -12,7 +12,7 @@ describe('accessible pane sizing in the real app', function() {
         const root = await fs.mkdtemp(path.join(os.tmpdir(), 'inky-splitter-e2e-'));
         let app, page;
         const errors = [];
-        const launch = async () => {
+        const launch = async (reveal = true) => {
             const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
             app = await _electron.launch({
                 executablePath: path.resolve(process.env.INKY_EXECUTABLE || process.env.ELECTRON_EXECUTABLE || require('electron')),
@@ -38,8 +38,7 @@ describe('accessible pane sizing in the real app', function() {
                 window.setSize(1100, 760); window.focus(); return window.getContentSize();
             });
             await page.waitForFunction(([width, height]) => window.innerWidth === width && window.innerHeight === height, contentSize);
-            if (!await page.locator('#file-nav-wrapper').isVisible()) await page.locator('.nav-toggle').click();
-            await page.locator('.nav-toggle').click();
+            if (reveal) await page.locator('.nav-toggle').click();
             await page.locator('.sidebar').waitFor({ state: 'visible' });
             await page.waitForFunction(() => !window.jQuery('.sidebar,.twopane,#main > .split').is(':animated'));
         };
@@ -80,7 +79,7 @@ describe('accessible pane sizing in the real app', function() {
             const [realPreferences, realRoot] = await Promise.all([fs.realpath(prefs), fs.realpath(root)]);
             assert(realPreferences.startsWith(realRoot + path.sep),
                 `The test must use only its temporary profile: ${realPreferences} outside ${realRoot}`);
-            const saved = JSON.parse(await fs.readFile(prefs, 'utf8')).paneLayout;
+            let saved = JSON.parse(await fs.readFile(prefs, 'utf8')).paneLayout;
             await aligned();
             assert.equal(await frame.locator('body').evaluate(() => window.splitterNonce), 123);
             await page.locator('.knot-toggle').click(); await page.locator('#knot-stitch-wrapper').waitFor({state:'visible'});
@@ -97,11 +96,35 @@ describe('accessible pane sizing in the real app', function() {
             assert.equal(await frame.locator('body').evaluate(() => window.splitterNonce), 123);
             await aligned();
             assert.deepEqual(JSON.parse(await fs.readFile(prefs, 'utf8')).paneLayout, saved);
+            const editorBefore = await page.locator('#author-pane').boundingBox();
+            await page.getByRole('button', { name: 'Collapse Files and Outline panel', exact: true }).click();
+            await page.getByRole('button', { name: 'Collapse Debug and Preview panel', exact: true }).click();
+            assert.equal(await side.isVisible(), false); assert.equal(await separator.isVisible(), false);
+            assert.equal(await page.locator('#navigation-toolbar .nav-toggle').isVisible(), false);
+            assert.equal(await page.locator('.preview-content').isVisible(), false);
+            assert((await page.locator('#author-pane').boundingBox()).width > editorBefore.width);
+            assert(Math.abs((await page.locator('.sidebar').boundingBox()).width - 36) < 1);
+            assert(Math.abs((await page.locator('#preview-pane').boundingBox()).width - 36) < 1);
+            assert.equal(await frame.locator('body').evaluate(() => window.splitterNonce), 123);
+            await page.getByRole('button', { name: 'Expand Debug and Preview panel', exact: true }).click();
+            await page.getByRole('button', { name: 'Expand Files and Outline panel', exact: true }).click();
+            await frame.getByText('Coins: 7.', { exact: true }).waitFor();
+            assert.equal(await frame.locator('body').evaluate(() => window.splitterNonce), 123);
+            await aligned();
+            await page.getByRole('button', { name: 'Collapse Files and Outline panel', exact: true }).click();
+            await page.getByRole('button', { name: 'Collapse Debug and Preview panel', exact: true }).click();
+            await page.waitForFunction(prefs => { const p = JSON.parse(require('fs').readFileSync(prefs, 'utf8')).paneLayout; return p.sidebarCollapsed && p.previewCollapsed; }, prefs);
+            saved = JSON.parse(await fs.readFile(prefs, 'utf8')).paneLayout;
             if (process.env.INKY_TEST_ARTIFACTS) {
                 await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, { recursive: true });
                 await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'splitter-web-state.png') });
             }
-            await app.close(); app = null; await launch();
+            await app.close(); app = null; await launch(false);
+            await page.getByRole('button', { name: 'Expand Files and Outline panel', exact: true }).waitFor();
+            await page.getByRole('button', { name: 'Expand Debug and Preview panel', exact: true }).waitFor();
+            await page.getByRole('button', { name: 'Expand Files and Outline panel', exact: true }).click();
+            await page.getByRole('button', { name: 'Expand Debug and Preview panel', exact: true }).focus();
+            await page.keyboard.press('Enter');
             try {
                 await page.waitForFunction(saved => {
                     if (window.jQuery('.sidebar,.twopane,#main > .split').is(':animated')) return false;

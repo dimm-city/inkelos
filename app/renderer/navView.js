@@ -321,6 +321,7 @@ function hideSidebar() {
 }
 
 function showSidebar() {
+    if ($sidebar.hasClass('panel-collapsed')) $sidebar.find('[data-collapse-panel="sidebar"]')[0]?.click();
     hasBeenShown = true; visible = true;
     $sidebar.removeClass('hidden').css('display', 'flex'); $sidebarSplit.removeClass('hidden').show();
     const width = sidebarSize($sidebarSplit[0], $sidebar[0].parentElement.getBoundingClientRect().width);

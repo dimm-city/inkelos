@@ -70,6 +70,14 @@ describe('Svelte Story Map in the real app', function() {
             assert.equal(await fs.readFile(filename,'utf8'),story);
             await select('market.ink#shop');
             assert.equal(await page.getByLabel('Section name',{exact:true}).inputValue(),'shop');
+            const writingSurface = await page.locator('.text-content-editor').boundingBox();
+            const contentEditor = await page.locator('.text-content-editor .cm-editor').boundingBox();
+            assert(Math.abs(contentEditor.height - writingSurface.height) < 1, 'CodeMirror must fill its writing surface');
+            const inspector = await page.getByRole('region', {name:'Story map inspector',exact:true}).boundingBox();
+            const authorContent = await page.locator('.author-content').boundingBox();
+            assert.deepEqual(inspector, authorContent, 'Properties belong to the author pane, without a floating window frame');
+            for (const group of await page.locator('.inspector-properties .property-group').all()) assert(await group.isVisible());
+
             const text=page.getByRole('textbox',{name:'Text content',exact:true});
             assert.equal((await text.textContent()).trim(),'The market glows.');assert.equal(await page.locator('#editor').isVisible(),false,'Visual mode must not show the full source editor');
             await text.focus();await page.keyboard.press(modifier+'+a');await page.keyboard.type('A blue lantern glows.');await contains('=== shop ===\nA blue lantern glows.\n-> END');
@@ -103,7 +111,14 @@ describe('Svelte Story Map in the real app', function() {
             await page.keyboard.press(modifier+'+Shift+Z');await contains('=== epilogue ===');
             await page.getByRole('button',{name:'Connect…',exact:true}).click();await page.getByLabel('New connection destination',{exact:true}).selectOption('story.ink#home');await page.getByLabel('New connection type',{exact:true}).selectOption('divert');await page.getByRole('button',{name:'Add connection',exact:true}).click();await contains('Write your story here.\n-> home');
             await page.getByRole('button',{name:'Save',exact:true}).click();await page.waitForFunction(()=>!require('./inkProject').InkProject.currentProject.hasUnsavedChanges);assert.deepEqual(errors,[]);
-            if(process.env.INKY_TEST_ARTIFACTS){await fs.mkdir(process.env.INKY_TEST_ARTIFACTS,{recursive:true});await page.screenshot({path:path.join(process.env.INKY_TEST_ARTIFACTS,'story-map.png')});}
+            if (process.env.INKY_TEST_ARTIFACTS) {
+                await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, {recursive:true});
+                await page.screenshot({path:path.join(process.env.INKY_TEST_ARTIFACTS,'story-map.png')});
+            }
+            await page.getByRole('button',{name:'Collapse Files and Outline panel',exact:true}).click();
+            await page.getByRole('button',{name:'Collapse Debug and Preview panel',exact:true}).click();
+            assert.deepEqual(await page.getByRole('region',{name:'Story map inspector',exact:true}).boundingBox(),await page.locator('.author-content').boundingBox());
+            if (process.env.INKY_TEST_ARTIFACTS) await page.screenshot({path:path.join(process.env.INKY_TEST_ARTIFACTS,'story-map-focused.png')});
         }catch(error){if(page&&process.env.INKY_TEST_ARTIFACTS){await fs.mkdir(process.env.INKY_TEST_ARTIFACTS,{recursive:true});await page.screenshot({path:path.join(process.env.INKY_TEST_ARTIFACTS,'story-map-failure.png')});}error.message+='\nRenderer errors: '+errors.join('; ');throw error;}
         finally{if(app)await closeElectron(app,async()=>{for(const window of app.windows())await window.evaluate(()=>{const p=require('./inkProject').InkProject.currentProject;if(p)p.hasUnsavedChanges=false;}).catch(()=>{});});await fs.rm(root,{recursive:true,force:true});}
     });

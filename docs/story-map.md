@@ -12,7 +12,8 @@ expanded into individual diagram edges.
 
 - Select a card to open its properties form. The form shows its name, type, path,
   parameters and file. CodeMirror edits only the selected prose block under
-  **Text content**. Use the paragraph selector when prose is separated by choices
+  **Text content**. The inspector groups section details and connections above
+  a full-height writing surface. Use the paragraph selector when prose is separated by choices
   or other structure. Declarations, choices, diverts, tags and comments stay in
   Source or their appropriate property forms.
 - Rename a simple knot or stitch with **Name**. Same-file static references update
@@ -57,6 +58,12 @@ other settings are preserved. Positions are keyed by relative filename and Ink
 path. Untitled stories keep their arrangement in memory until saved. Renaming a
 section in source gives it a new layout key. Editing text preserves positions and
 the current canvas view. The map uses the current editor theme.
+
+Use the chevron in either outer panel header to collapse Files/Outline or
+Debug/Preview to a labeled rail. The remaining editor uses the available space.
+Select the rail’s chevron to restore the panel; its tab, playthrough and chosen
+width are retained. Collapsed states and widths are remembered in the existing
+application view preferences, independently of story files.
 
 ## Development and verification
 

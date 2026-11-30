@@ -35,11 +35,13 @@
 
       <div class="window-content">
         <div id="main">
-           <div class="sidebar workspace-pane">
+           <div id="sidebar" class="sidebar workspace-pane">
               <header id="navigation-toolbar" class="pane-toolbar navigation-toolbar" role="group" aria-label="Project navigation">
                   <button type="button" class="button nav-toggle" aria-label="Files"><span class="icon icon-menu" aria-hidden="true"></span><span class="i18n">Files</span></button>
                   <button type="button" class="button knot-toggle" aria-label="Outline"><span class="icon ink-icon icon-category" aria-hidden="true"></span><span class="i18n">Outline</span></button>
+                  <button type="button" class="button panel-collapse" data-collapse-panel="sidebar" aria-controls="sidebar" aria-expanded="true" aria-label="Collapse Files and Outline panel" title="Collapse Files and Outline panel"><span class="icon icon-left-open" aria-hidden="true"></span></button>
               </header>
+              <span class="panel-rail-label" aria-hidden="true">Files / Outline</span>
 
             
             <div class="nav-wrapper hidden hasFooter" id="file-nav-wrapper">
@@ -110,7 +112,9 @@
                   <button type="button" data-preview-mode="debug" aria-pressed="true" class="i18n">Debug</button>
                   <button type="button" data-preview-mode="web" aria-pressed="false" class="i18n">Preview</button>
                 </div>
+                <button type="button" class="button panel-collapse" data-collapse-panel="preview" aria-controls="preview-pane" aria-expanded="true" aria-label="Collapse Debug and Preview panel" title="Collapse Debug and Preview panel"><span class="icon icon-right-open" aria-hidden="true"></span></button>
               </header>
+              <span class="panel-rail-label" aria-hidden="true">Debug / Preview</span>
               <div class="preview-content">
                 <div id="player">
               

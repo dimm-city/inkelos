@@ -39,9 +39,10 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                     window.problems = exports.createProblemsPanel(document.querySelector('#problems-panel'), document.querySelector('.problems-toggle'), () => {});
                     window.problems.update(['ERROR', 'WARNING', 'TODO'].map(type => ({type, filename: 'A very long chapter file.ink', lineNumber: 24, message: 'A target needs fixing; this is a long message that must wrap instead of widening the panel.'})));
                 }, problems);
-                const components = await Promise.all(['authorStatus.js', 'previewPane.js'].map(name => fs.readFile(path.join(renderer, name), 'utf8')));
-                await page.evaluate(([statusSource, previewSource]) => {
+                const components = await Promise.all(['authorStatus.js', 'previewPane.js', 'split.js'].map(name => fs.readFile(path.join(renderer, name), 'utf8')));
+                await page.evaluate(([statusSource, previewSource, splitSource]) => {
                     function load(source) { const module = { exports: {} }; new Function('module', source)(module); return module.exports; }
+                    window.paneSplits = load(splitSource).initializeSplitters(document);
                     window.authorStatusView = load(statusSource).createAuthorStatus(document.querySelector('#author-status'), {});
                     window.authorStatusView.setState({ filename: 'A very long story filename.ink', phase: 'dirty', dirty: true });
                     window.previewView = load(previewSource).createPreviewPane(document.querySelector('#preview-pane'), { selectMode() {} });
@@ -130,6 +131,18 @@ test('toolbar and Problems retain usable layout and focus at narrow widths in ev
                 assert(conflictLayout.mainBottom <= conflictLayout.panelTop + 1, 'Problems overlaps conflict workspace');
                 assert(conflictLayout.mainBottom - conflictLayout.mainTop > 100, 'conflict/recovery feedback leaves too little editing space');
                 assert(!conflictLayout.overflow, 'conflict/recovery prompt widens window');
+                const authorBefore = await page.locator('#author-pane').boundingBox();
+                await page.getByRole('button', {name:'Collapse Files and Outline panel',exact:true}).click();
+                await page.getByRole('button', {name:'Collapse Debug and Preview panel',exact:true}).click();
+                for (const selector of ['.sidebar', '#preview-pane']) assert(Math.abs((await page.locator(selector).boundingBox()).width - 36) < 1, 'Collapsed panel must leave a compact rail');
+                assert((await page.locator('#author-pane').boundingBox()).width > authorBefore.width);
+                assert.equal(await page.locator('.preview-content').isVisible(), false);
+                assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+                const restore = page.getByRole('button', {name:'Expand Debug and Preview panel',exact:true});
+                await restore.focus(); await page.keyboard.press('Enter');
+                await page.getByRole('button', {name:'Expand Files and Outline panel',exact:true}).click();
+                assert.equal(await page.locator('.preview-content').isVisible(), true);
+                assert(Math.abs((await page.locator('#author-pane').boundingBox()).width - authorBefore.width) < 1);
                 await page.close();
             }
         }

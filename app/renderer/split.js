@@ -25,13 +25,25 @@ function initializeSplitters(document, { onChange = () => {}, resize = () => {},
         split.setAttribute('aria-label', translate(key === 'sidebar' ? 'Resize files and outline' : 'Resize editor and preview'));
         return { split, left, right, parent: split.parentElement, key };
     });
+    const panels = [...document.querySelectorAll('[data-collapse-panel]')].map(button => ({
+        button, key: button.dataset.collapsePanel, pane: document.getElementById(button.getAttribute('aria-controls'))
+    }));
+    function setCollapsed(panel, collapsed) {
+        if (collapsed && panel.pane.contains(document.activeElement)) panel.button.focus();
+        panel.pane.classList.toggle('panel-collapsed', collapsed);
+        const label = translate((collapsed ? 'Expand ' : 'Collapse ') + (panel.key === 'sidebar' ? 'Files and Outline panel' : 'Debug and Preview panel'));
+        panel.button.setAttribute('aria-label', label); panel.button.title = label;
+        panel.button.setAttribute('aria-expanded', String(!collapsed));
+        const pointsLeft = panel.key === 'sidebar' ? !collapsed : collapsed;
+        panel.button.querySelector('.icon').className = 'icon icon-' + (pointsLeft ? 'left-open' : 'right-open');
+        if (collapsed) for (const menu of panel.pane.querySelectorAll('details[open]')) menu.open = false;
+    }
     const visible = entry => !entry.split.classList.contains('hidden') && window.getComputedStyle(entry.split).display !== 'none'
         && window.getComputedStyle(entry.left).display !== 'none';
     function current(entry) {
         const parent = entry.parent.getBoundingClientRect(), chosen = preferredRatio(entry.split);
         if (entry.key === 'sidebar') return parent.width > 0 ? sidebarSize(entry.split, parent.width) / parent.width : 0.5;
-        return Number.isFinite(chosen) ? chosen : parent.width > 0
-            ? (entry.split.getBoundingClientRect().left - parent.left) / parent.width : 0.5;
+        return Number.isFinite(chosen) ? chosen : 0.5;
     }
     function apply(entry) {
         const width = entry.parent.getBoundingClientRect().width, ratio = clamp(current(entry), width, entry.key === 'sidebar' ? minimumPaneWidth * 2 : minimumPaneWidth);
@@ -47,7 +59,7 @@ function initializeSplitters(document, { onChange = () => {}, resize = () => {},
     }
     function applyAll() { for (const entry of entries) apply(entry); resize(); }
     function layout() {
-        const result = {};
+        const result = Object.fromEntries(panels.map(panel => [panel.key + 'Collapsed', panel.pane.classList.contains('panel-collapsed')]));
         for (const entry of entries) {
             const value = preferredRatio(entry.split);
             if (Number.isFinite(value)) result[entry.key] = value;
@@ -96,6 +108,16 @@ function initializeSplitters(document, { onChange = () => {}, resize = () => {},
             event.preventDefault(); choose(entry, next); onChange(layout());
         });
     }
+    for (const panel of panels) {
+        setCollapsed(panel, false);
+        const listener = () => {
+            panel.button.focus();
+            setCollapsed(panel, !panel.pane.classList.contains('panel-collapsed'));
+            applyAll(); onChange(layout());
+        };
+        panel.button.addEventListener('click', listener);
+        cleanups.push(() => panel.button.removeEventListener('click', listener));
+    }
     window.addEventListener('resize', applyAll);
     const observer = window.ResizeObserver && new window.ResizeObserver(changes => {
         for (const entry of entries) if (changes.some(({ target }) => target === entry.parent)) apply(entry);
@@ -105,6 +127,7 @@ function initializeSplitters(document, { onChange = () => {}, resize = () => {},
     applyAll();
     return {
         setLayout(values = {}) {
+            for (const panel of panels) setCollapsed(panel, values[panel.key + 'Collapsed'] === true);
             for (const entry of entries) {
                 const value = values[entry.key];
                 if (Number.isFinite(value) && value >= 0 && value <= 1) entry.split.style.setProperty('--split-ratio', String(value));

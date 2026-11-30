@@ -37,3 +37,14 @@ test('pane settings reject child frames, foreign windows and invalid ratios befo
     }
     assert.equal(fs.readFileSync(f.prefs, 'utf8'), before);
 }));
+
+test('outer-panel visibility uses the existing pane preferences and validates boolean flags', () => fixture(async f => {
+    const layout = { sidebar: .25, editor: .6, sidebarCollapsed: true, previewCollapsed: true };
+    await f.handler(f.event, layout);
+    assert.deepEqual(JSON.parse(fs.readFileSync(f.prefs, 'utf8')).paneLayout, layout);
+    const before = fs.readFileSync(f.prefs, 'utf8');
+    for (const value of ['false', 1, null, {}]) await assert.rejects(async () => f.handler(f.event, { sidebarCollapsed: value }));
+    assert.equal(fs.readFileSync(f.prefs, 'utf8'), before);
+    await f.handler(f.event, { sidebarCollapsed: false, previewCollapsed: false });
+    assert.deepEqual(JSON.parse(fs.readFileSync(f.prefs, 'utf8')).paneLayout, { sidebarCollapsed: false, previewCollapsed: false });
+}));

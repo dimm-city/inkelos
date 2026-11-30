@@ -31,9 +31,9 @@
 </script>
 <div class="text-content-editor" bind:this={host}></div>
 <style>
-    .text-content-editor { flex: 1; min-height: 100px; color: var(--ui-text); background: var(--ui-surface); font: 14px/1.65 system-ui, sans-serif; }
-    .text-content-editor :global(.cm-editor) { height: 100%; }
-    .text-content-editor :global(.cm-content) { padding: 12px; min-height: 100px; }
+    .text-content-editor { display: flex; flex-direction: column; flex: 1; min-height: 120px; overflow: hidden; color: var(--ui-text); background: var(--ui-surface); font: 14px/1.7 system-ui, sans-serif; }
+    .text-content-editor :global(.cm-editor) { flex: 1; min-height: 0; }
+    .text-content-editor :global(.cm-content) { padding: 14px 16px; min-height: 100%; box-sizing: border-box; }
     .text-content-editor :global(.cm-scroller) { overflow: auto; font-family: inherit; }
-    .text-content-editor :global(.cm-focused) { outline: none; }
+    .text-content-editor :global(.cm-focused), .text-content-editor :global(.cm-content:focus-visible) { outline: none; }
 </style>

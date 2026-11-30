@@ -8,7 +8,7 @@ const windows = [];
 afterEach(() => { for (const window of windows.splice(0)) window.close(); });
 
 function fixture({ observe = false } = {}) {
-    const dom = new JSDOM('<div class="window"><div id="main"><aside class="sidebar" style="width:200px"></aside><div class="split" style="left:200px"></div><div class="twopane" style="left:200px"><section id="author-pane"><header id="toolbar"></header><div id="editor"></div></section><div class="split" style="left:50%"></div><section id="preview-pane"><iframe src="about:blank"></iframe></section></div></div></div>', { runScripts: 'outside-only' });
+    const dom = new JSDOM('<div class="window"><div id="main"><aside id="sidebar" class="sidebar" style="width:200px"><header><button data-collapse-panel="sidebar" aria-controls="sidebar" aria-expanded="true"><span class="icon"></span></button></header><nav>Files</nav></aside><div class="split" style="left:200px"></div><div class="twopane" style="left:200px"><section id="author-pane"><header id="toolbar"></header><div id="editor"></div></section><div class="split" style="left:50%"></div><section id="preview-pane"><header><button data-collapse-panel="preview" aria-controls="preview-pane" aria-expanded="true"><span class="icon"></span></button></header><iframe src="about:blank"></iframe></section></div></div></div>', { runScripts: 'outside-only' });
     const { window } = dom, document = window.document; windows.push(window);
     let width = 1000, resizes = 0, observerCallback;
     if (observe) window.ResizeObserver = class {
@@ -123,4 +123,23 @@ test('a hidden sidebar retains its stored size for show/hide and defaults to a s
     exports.NavView.show(1); assert.equal(parseFloat(f.panes.style.left), 300);
     exports.NavView.hide(); exports.NavView.show(2); assert.equal(parseFloat(f.panes.style.left), 300);
     assert.deepEqual(f.changes, []);
+});
+
+test('outer panels collapse independently without resetting sizes or replacing the player', () => {
+    const f = fixture(), frame = f.document.querySelector('iframe');
+    f.splitters.setLayout({ sidebar: .25, editor: .6 });
+    const side = f.document.querySelector('[data-collapse-panel="sidebar"]'), preview = f.document.querySelector('[data-collapse-panel="preview"]');
+    side.click(); assert(f.document.querySelector('.sidebar').classList.contains('panel-collapsed'));
+    assert.equal(side.getAttribute('aria-expanded'), 'false'); assert.equal(side.getAttribute('aria-label'), 'Expand Files and Outline panel');
+    assert.deepEqual(f.changes.at(-1), { sidebar: .25, editor: .6, sidebarCollapsed: true, previewCollapsed: false });
+    preview.click(); assert(f.document.querySelector('#preview-pane').classList.contains('panel-collapsed'));
+    assert.deepEqual(f.changes.at(-1), { sidebar: .25, editor: .6, sidebarCollapsed: true, previewCollapsed: true });
+    side.click(); assert(!f.document.querySelector('.sidebar').classList.contains('panel-collapsed'));
+    assert.equal(side.getAttribute('aria-expanded'), 'true'); assert.equal(f.document.activeElement, side);
+    preview.click(); assert.equal(preview.getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(f.changes.at(-1), { sidebar: .25, editor: .6, sidebarCollapsed: false, previewCollapsed: false });
+    assert.equal(f.document.querySelector('iframe'), frame); assert.equal(frame.getAttribute('src'), 'about:blank');
+    f.splitters.setLayout({ sidebar: .25, editor: .6, sidebarCollapsed: true, previewCollapsed: true });
+    assert.equal(side.getAttribute('aria-expanded'), 'false'); assert.equal(preview.getAttribute('aria-expanded'), 'false');
+    const count = f.changes.length; f.splitters.dispose(); side.click(); assert.equal(f.changes.length, count);
 });
