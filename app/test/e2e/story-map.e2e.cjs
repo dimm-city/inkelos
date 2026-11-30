@@ -12,7 +12,8 @@ describe('Svelte Story Map in the real app', function() {
     this.timeout(60000);
     it('owns three panel toolbars, edits text and structural properties, and preserves preview and source history', async function() {
         const root = await fs.mkdtemp(path.join(os.tmpdir(), 'inky-story-map-e2e-'));
-        const filename = path.join(root, 'story.ink');
+        const projectDir = path.join(root, 'project');
+        const filename = path.join(projectDir, 'story.ink');
         let app, page; const errors = [];
         const launch = async (marketText = 'The market glows.') => {
             const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
@@ -66,7 +67,7 @@ describe('Svelte Story Map in the real app', function() {
         },text);
         const drag=async(from,to)=>{const a=await from.boundingBox(),b=await to.boundingBox();assert(a&&b);await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:16});await page.mouse.up();};
         try {
-            await fs.writeFile(filename,story);await fs.writeFile(path.join(root,'market.ink'),'=== shop ===\nThe market glows.\n-> END\n');await launch();
+            await fs.mkdir(projectDir);await fs.writeFile(filename,story);await fs.writeFile(path.join(projectDir,'market.ink'),'=== shop ===\nThe market glows.\n-> END\n');await launch();
             assert.equal(await fs.readFile(filename,'utf8'),story);
             const originalSource = await value(), group = card('@functions');
             await group.getByRole('button',{name:'Expand Functions',exact:true}).waitFor();
