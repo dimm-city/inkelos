@@ -87,6 +87,11 @@ jobs:
       - name: Set release version
         run: npm version "$VERSION" --no-git-tag-version --ignore-scripts --allow-same-version
       - run: npm run dist -- ${{ matrix.target }}
+      - name: Package downloadable templates
+        if: runner.os == 'Linux'
+        run: |
+          cd ../templates
+          for template in */; do zip -qr "../ReleaseUpload/${template%/}-template.zip" "$template"; done
       - name: Verify Linux updater download and restart guards
         if: runner.os == 'Linux'
         run: |

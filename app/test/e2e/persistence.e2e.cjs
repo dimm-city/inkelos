@@ -12,7 +12,7 @@ async function launch() {
         args: [...(process.env.INKY_EXECUTABLE ? [] : [path.join(sourceRoot, 'app/main-process/main.js')]),
             ...(process.platform === 'linux' ? ['--ozone-platform=x11'] : []), '--disable-gpu', '--user-data-dir=' + profile],
         cwd: sourceRoot, env, chromiumSandbox: true });
-    const page = await app.firstWindow(); await page.waitForFunction(() => !!require('./inkProject.js').InkProject.currentProject?.recovery);
+    const page = await app.firstWindow(); await page.locator('#editor .cm-content').waitFor({ state: 'attached' }); await page.waitForFunction(() => !!require('./inkProject.js').InkProject.currentProject?.recovery);
     await app.evaluate(({ dialog }) => { dialog.showSaveDialog = async () => ({ canceled: true }); dialog.showMessageBox = async () => ({ response: 1 }); });
     return page;
 }
@@ -24,6 +24,7 @@ async function open(filename) {
         setImmediate(() => item.click());
     }, filename);
     const page = await opened; page.setDefaultTimeout(10000);
+    await page.locator('#editor .cm-content').waitFor({ state: 'attached' });
     const expectedFiles = (await fs.readFile(filename, 'utf8')).includes('INCLUDE ') ? 2 : 1;
     await page.waitForFunction(({ expectedFiles, filename }) => {
         const project = require('./inkProject.js').InkProject.currentProject;
@@ -78,7 +79,9 @@ describe('source persistence and crash recovery', function() {
         await page.waitForFunction(() => document.querySelector('#author-status').dataset.phase === 'dirty');
         assert.equal(await value(page), text); await snapshot(page, text);
     });
-    it('recovers main/includes for two projects, exposes changed disk without preview, and supports Keep/Save or Discard', async () => {
+    it('recovers main/includes for two projects, exposes changed disk without preview, and supports Keep/Save or Discard', async function() {
+        // Multiple packaged app launches can exceed 30s on the macOS CI runner.
+        this.timeout(60000);
         await launch(); const a = path.join(root, 'a'), b = path.join(root, 'b');
         for (const directory of [a, b]) { await fs.mkdir(directory); await fs.writeFile(path.join(directory, 'story.ink'), 'INCLUDE chapter.ink\nMain on disk.\n-> END\n'); await fs.writeFile(path.join(directory, 'chapter.ink'), 'Chapter on disk.\n'); }
         const mainText = 'INCLUDE chapter.ink\nRecovered main.\n-> END\n', chapterText = 'Recovered chapter.\n', otherText = 'Other project unsaved.\n-> END\n';

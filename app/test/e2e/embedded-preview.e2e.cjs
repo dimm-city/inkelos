@@ -37,6 +37,7 @@ describe('embedded Debug and Web author workflow', function() {
                 setImmediate(() => item.click());
             }, filename);
             page = await opened;
+            await page.locator('#editor .cm-content').waitFor({ state: 'attached' });
             await page.waitForFunction(() => require('./inkProject.js').InkProject.currentProject?.ready);
             await (await app.browserWindow(page)).evaluate(window => window.focus());
             await page.waitForFunction(() => [...document.querySelectorAll('#player .innerText.active p')].some(p =>

@@ -33,6 +33,7 @@ describe('accessible pane sizing in the real app', function() {
                 setImmediate(() => item.click());
             }, path.join(root, 'project', 'story.ink'));
             page = await opened; page.on('pageerror', error => errors.push(error.message));
+            await page.locator('#editor .cm-content').waitFor({ state: 'attached' });
             await page.waitForFunction(() => require('./inkProject.js').InkProject.currentProject?.ready);
             const contentSize = await (await app.browserWindow(page)).evaluate(window => {
                 window.setSize(1100, 760); window.focus(); return window.getContentSize();

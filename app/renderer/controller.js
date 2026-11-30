@@ -344,6 +344,7 @@ ToolbarView.setEvents({
 
 NavView.setEvents({
     clickFileId: (fileId) => {
+        storyMap.closeStorySettings();
         var inkFile = InkProject.currentProject.inkFileWithId(fileId);
         InkProject.currentProject.showInkFile(inkFile);
         NavHistory.addStep();
@@ -364,6 +365,7 @@ NavView.setEvents({
         return false;
     },
     jumpToRow: (row) => {
+        storyMap.closeStorySettings();
         EditorView.gotoLine(row+1);
     }
 });

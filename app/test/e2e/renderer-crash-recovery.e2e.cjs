@@ -20,6 +20,7 @@ describe('renderer crash recovery ownership', function() {
                 cwd: sourceRoot, env, chromiumSandbox: true
             });
             const original = await app.firstWindow();
+            await original.locator('#editor .cm-content').waitFor({ state: 'attached' });
             await original.waitForFunction(() => !!require('./inkProject.js').InkProject.currentProject?.recovery);
             const text = 'A checkpoint survives this renderer crash.\n-> END\n';
             await original.evaluate(text => require('./editorView.js').EditorView.setValue(text), text);
@@ -56,6 +57,7 @@ describe('renderer crash recovery ownership', function() {
                 setImmediate(() => create.click());
             });
             fresh = await opened;
+            await fresh.locator('#editor .cm-content').waitFor({ state: 'attached' });
             await fresh.locator('#author-status [data-action=restore]').waitFor({state: 'visible', timeout: 10000});
             assert.notEqual(await fresh.evaluate(() => require('./editorView.js').EditorView.getValue()), text);
             await fresh.locator('#author-status [data-action=restore]').click();

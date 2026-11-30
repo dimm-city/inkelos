@@ -90,8 +90,8 @@
                     <dl class="source-details"><dt>File</dt><dd title={$model.selected.filename}>{$model.selected.filename}</dd><dt>Path</dt><dd title={$model.selected.path || 'Story entry'}>{$model.selected.path || 'Story entry'}</dd></dl>
                 </section>
                 {#if $model.selected.kind !== 'Function'}
-                    <NarrationControls node={$model.selected} {api} />
-                    {#if $model.selected.kind === 'Story entry'}<ImageProperties images={$model.selected.images} background {api} />{/if}
+                    {#if ['Knot','Stitch'].includes($model.selected.kind)}<NarrationControls node={$model.selected} {api} />{/if}
+                    {#if $model.selected.kind === 'Story entry'}<button onclick={api.showStorySettings}>Story settings…</button>{/if}
                     <ImageProperties images={$model.selected.images} {api} />
                     <section class="property-group connections" aria-label="Connections">
                         <div class="group-heading"><h3>Connections</h3>{#if $model.selected.kind !== 'Function'}<button onclick={() => api.beginConnection($model.selected.id)}>Connect…</button>{/if}</div>

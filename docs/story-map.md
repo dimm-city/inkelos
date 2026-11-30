@@ -70,18 +70,20 @@ the map does not convert Ink into Markdown or rich text.
 
 ## Narration metadata
 
-Open the story-entry card and expand **Story narration** to choose its default
-speaker and voice ID. A knot or stitch has **Narration defaults** for an optional
-override; clearing those fields uses its parent section or story defaults.
+Use the permanent **Story settings** entry above Files / Outline for artwork,
+available voices and character-to-voice mappings. See [Story settings](story-settings.md)
+for the complete workflow and source contract.
+
+Expand **Section narration** on a knot or stitch for an optional default character
+or explicit voice override. Select the automatic option to inherit.
 
 Click a spoken paragraph in **Text content**. The narration row follows the caret:
-choose its **Speaker** and **Voice ID** without leaving the writing surface.
-The lists suggest values already used in this project, and accept any provider
-voice ID. An inherited voice is identified below the controls. **Use section
-defaults** removes just that paragraph's overrides. Explicit overrides get a
-small gutter label; the full label is available in its tooltip. While typing,
-the row marks an unapplied edit: Enter applies it and Escape restores the current
-assignment. The paragraph heading’s tooltip shows its stable ID. Optional section
+choose its **Character** without leaving the writing surface. Its mapped voice
+is selected automatically; **Voice** is available for an explicit exception.
+The automatic option identifies its character or inherited default. Character
+and voice can be reset independently. Explicit overrides get a
+small gutter label; the full label is available in its tooltip. The paragraph
+heading’s tooltip shows its stable ID. Optional section
 properties use compact disclosure rows with the current voice/image summarized
 when closed.
 
@@ -103,8 +105,8 @@ The courier nods. # id: line_ebc9833a9e61
 -> END
 ```
 
-The controls resolve paragraph override → stitch default → knot default → story
-default. An override never carries into the next paragraph or sibling section.
+The controls resolve explicit paragraph voice → stitch voice → knot voice →
+character mapping → story default. An override never carries into the next paragraph or sibling section.
 These are application metadata conventions; Ink itself does not supply voice
 inheritance. Narration tools must resolve the same scopes when choosing clips;
 source voices take precedence over cast/environment fallbacks. Speech generation

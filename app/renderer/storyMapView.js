@@ -1,9 +1,11 @@
 const Settings = require('../projectSettings');
 const { buildStoryMap, retargetConnection, addConnection, connectChoice, addKnot, updateTextContent, renameSection, updateImageProperties } = require('./storyMapModel');
-const { editDefaults, editParagraph } = require('./inkNarration');
+const { editDefaults, editParagraph, refreshNarration } = require('./inkNarration');
+const { storySettings, editCatalog } = require('./inkStorySettings');
 
 function createStoryMapView({ document, getProject, editor, navigate }) {
     const root = document.querySelector('#story-map-workspace'), source = document.querySelector('#editor');
+    const settingsRoot = document.querySelector('#story-settings-workspace'), settingsButton = document.querySelector('#story-settings');
     const { undo, redo } = require('@codemirror/commands');
     const surface = document.querySelector('.window');
     const buttons = [...document.querySelectorAll('[data-author-mode]')];
@@ -11,12 +13,13 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
     let selectedConnection = null, pending = null, error = null, timer, open = false, editing = false, activeText = null, textKey = null;
     let dragRoute, view = Settings.storyMapView({});
     let caret = 0;
+    let settingsOpen = false, settingsComponent;
 
     const files = () => project ? [project.mainInk, ...project.files.filter(file => file !== project.mainInk)] : [];
     const canTarget = node => ['Knot', 'Stitch', 'Ending'].includes(node?.kind);
     function displayNodes() {
         const functions = model.nodes.filter(node => node.kind === 'Function');
-        const nodes = model.nodes.filter(node => node.kind !== 'Function').map(node => ({ ...node, collapsed: view.collapsed.includes(node.id) }));
+        const nodes = model.nodes.filter(node => node.kind !== 'Function' && (node.kind !== 'File content' || node.textBlocks.some(block => block.text.trim()) || node.choices.length || model.connections.some(edge => edge.source === node.id))).map(node => ({ ...node, collapsed: view.collapsed.includes(node.id) }));
         if (functions.length) nodes.push({ id: '@functions', kind: 'Functions', title: 'Functions', members: functions, collapsed: !view.functionsExpanded });
         return nodes;
     }
@@ -42,6 +45,20 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         return { choice, exit };
     }
     function render() {
+        if (settingsComponent) {
+            const story = storySettings(model.nodes);
+            if (story) {
+                story.root = { ...story.root, filename: story.root.file.relativePath() };
+                const filename = story.root.file.absolutePath?.(), image = story.root.images.background;
+                try {
+                    if (filename && image) {
+                        require('../storyImages').validateImagePath(image);
+                        story.imageURL = require('url').pathToFileURL(require('path').join(require('path').dirname(filename), image)).href;
+                    }
+                } catch { /* Keep invalid source paths editable without loading them. */ }
+            }
+            settingsComponent.update({ story, error });
+        }
         if (!component) return;
         const displayed = displayNodes(), displayedEdges = displayEdges();
         const missing = displayed.some(node => !positions[node.id]);
@@ -72,7 +89,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
     }
     function refresh() {
         clearTimeout(timer);
-        if (!open) return;
+        if (!open && !settingsOpen) return;
         const current = getProject();
         if (!current || current.disposed) return;
         try {
@@ -92,6 +109,8 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
             if (editing && selected?.file && (!activeText || activeText.file !== selected.file || activeText.document !== selected.file.document.state.doc)) {
                 // Keep the mounted text editor (and focus) through source history/property edits.
                 activeText = selected.textBlocks.find(block => block.from === activeText?.from) || selected.textBlocks[0];
+            } else if (editing && activeText) {
+                activeText = refreshNarration(activeText, selected.narrationContext, selected.textBlocks[0].ids);
             }
         } catch (failure) { error = failure.message; }
         render();
@@ -129,6 +148,16 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
     }
     const api = {
         select, layout,
+        storyCatalog: values => attempt(() => editCatalog(model.nodes, values)),
+        storyDefaults: values => attempt(() => editDefaults(model.nodes, model.nodes.find(node => node.kind === 'Story entry'), values)),
+        storyImages: values => attempt(() => updateImageProperties(files(), model.nodes.find(node => node.kind === 'Story entry'), values)),
+        async chooseStoryImage() {
+            try { const image = await require('electron').ipcRenderer.invoke('choose-story-image'); if (image) return api.storyImages({ background: image }); }
+            catch (failure) { error = failure.message; render(); }
+            return false;
+        },
+        storyError(message) { error = message; render(); },
+        showStorySettings, closeStorySettings,
         toggleNode(id) {
             if (id === '@functions') return updateView({ functionsExpanded: !view.functionsExpanded });
             return updateView({ collapsed: view.collapsed.includes(id) ? view.collapsed.filter(item => item !== id) : [...view.collapsed, id] });
@@ -264,6 +293,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         arrange() { const displayed = displayNodes(); positions = require('./story-map/generated/story-map.cjs').arrangeStoryMap(displayed, displayEdges()); render(); layout(displayed.map(node => ({ id: node.id, position: positions[node.id] }))); }
     };
     function show(mode) {
+        closeStorySettings();
         open = mode === 'map'; surface.classList.toggle('story-map-open', open);
         root.hidden = !open; source.hidden = open; editing = false; activeText = null; pending = null; selectedConnection = null; error = null; dragRoute = null;
         for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.authorMode === mode));
@@ -277,6 +307,22 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         } else { editor.focus(); }
         requestAnimationFrame(() => editor.resize());
     }
+    function showStorySettings() {
+        settingsOpen = true; source.hidden = true; root.hidden = true; settingsRoot.hidden = false;
+        settingsButton.setAttribute('aria-pressed', 'true');
+        for (const button of buttons) button.setAttribute('aria-pressed', 'false');
+        if (!settingsComponent) settingsComponent = require('./story-map/generated/story-map.cjs').mountStorySettings(settingsRoot, api);
+        refresh();
+        requestAnimationFrame(() => settingsRoot.querySelector('button')?.focus());
+    }
+    function closeStorySettings() {
+        if (!settingsOpen) return;
+        settingsOpen = false; settingsRoot.hidden = true; source.hidden = open; root.hidden = !open;
+        settingsButton.setAttribute('aria-pressed', 'false');
+        for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.authorMode === (open ? 'map' : 'source')));
+        if (!open) { editor.resize(); editor.focus(); } else focusCanvas();
+    }
+    settingsButton.addEventListener('click', showStorySettings);
     const listeners = buttons.map(button => {
         const listener = () => show(button.dataset.authorMode);
         button.addEventListener('click', listener); return () => button.removeEventListener('click', listener);
@@ -289,8 +335,9 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
     }
     root.addEventListener('keydown', keydown);
     return {
-        refresh: () => { clearTimeout(timer); if (open) timer = setTimeout(refresh, 200); },
-        dispose() { clearTimeout(timer); root.removeEventListener('keydown', keydown); for (const stop of listeners) stop(); component?.dispose(); source.hidden = false; }
+        closeStorySettings,
+        refresh: () => { clearTimeout(timer); if (open || settingsOpen) timer = setTimeout(refresh, 200); },
+        dispose() { clearTimeout(timer); settingsButton.removeEventListener('click', showStorySettings); root.removeEventListener('keydown', keydown); for (const stop of listeners) stop(); component?.dispose(); settingsComponent?.dispose(); source.hidden = false; }
     };
 }
 module.exports = { createStoryMapView };

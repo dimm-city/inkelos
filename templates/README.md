@@ -13,6 +13,10 @@ Classic is built into Inky; no download is needed. Other authors can distribute
 templates as ZIP files. Extract the ZIP and locate the folder containing
 `index.html` and the template's assets.
 
+Current template ZIPs are attached to [Inkelos releases](https://github.com/dimm-city/inkelos/releases).
+Import a fresh copy to receive updated player features while preserving an older
+customized copy.
+
 Dimm City is included with Inkelos and automatically copied into your global
 template library the first time you open the chooser. Copies are editable and
 shared by all projects. Existing folders are preserved, so app updates do not
@@ -59,7 +63,7 @@ Browser saves depend on the player, compiled content and file location.
 
 ## Story artwork
 
-In **Visual**, open the story-entry card's properties to set **Story background**.
+Open **Story settings** above Files / Outline to choose the story's cover/background.
 Open a knot, stitch or other content card's properties to set its **Content image**,
 alternative text and visible caption. **Choose image…** copies an external image
 into `media/` beside the main Ink file without overwriting existing files. An image

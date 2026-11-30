@@ -1,0 +1,91 @@
+# Story settings
+
+Choose **Story settings** above Files / Outline, from either Source or Visual.
+It configures the whole story, including loaded `INCLUDE` files, without changing
+the current file or the Debug / Preview playthrough. **Back to editor** restores
+the previous authoring view. Files organize source; they are not separate stories
+or another narration inheritance level.
+
+## Artwork
+
+**Choose image…** imports artwork into `media/` beside the saved main Ink file.
+The thumbnail and filename show the selected image. **Replace image…** changes
+it; **Remove** returns to the template's default artwork. Supporting templates
+use this image behind the story. It does not create a separate cover screen.
+
+Knot and stitch **Content image** controls remain in their local properties,
+with alternative text and a visible caption. These illustrations are independent
+of the story-wide background. Image paths are relative to the main source file,
+including when their tags are in an included file.
+
+## Characters and voices
+
+1. Expand **Manage voice IDs**, then **Add voice…** for IDs supplied by your
+   narration service. Unused saved IDs remain available. IDs already used in
+   loaded source or character mappings are also shown; catalog membership is
+   not required to read existing source. This list is not a provider inventory.
+2. Select the **Default narrator voice**, which is also the fallback for an
+   unmapped character.
+3. **Add character…**, then select its voice. For example, map Medic to `sadie`.
+   Characters found in source appear here even before an explicit mapping exists.
+4. In Visual, select a paragraph and choose **Character**. Its **Voice** starts
+   at the automatic option, identifying the character or default it uses.
+   To assign the same character to a whole knot or stitch, expand **Section
+   narration** and choose **Default character** once.
+
+Change **Voice** only for an exception. Selecting its automatic option removes
+that voice override without resetting the character. Character and voice inherit
+independently. Changing a character mapping updates inherited assignments across
+all included files, while explicit voice overrides remain intact. A used
+character cannot be removed until its source assignments are changed.
+
+Voice precedence is: explicit paragraph voice → stitch voice → knot voice →
+character mapping → story default. Character assignment inherits from paragraph
+to stitch, knot, then story (normally Narrator). **Advanced narration** in Story
+settings exposes the less common story-wide default character.
+
+These controls assign metadata. They do not contact a service, validate provider
+voice availability or synthesize speech. Generate and validate audio separately
+after changing text, characters or voices. Changing a selected voice invalidates
+its old recording even when the words are unchanged.
+
+## Source and save behavior
+
+The main source holds the available voices and character mappings as ordinary
+Ink tags, before its includes and content. `character_voice` contains a JSON pair
+of character name and voice ID; the editor escapes Ink-special characters:
+
+```ink
+# voice: samantha
+# voice_option: samantha
+# voice_option: sadie
+# character_voice: \["Medic","sadie"\]
+INCLUDE clinic.ink
+-> clinic
+```
+
+The included file identifies the character, rather than repeating its voice:
+
+```ink
+=== clinic ===
+# speaker: Medic
+The lamp is lit. # id: clinic_lamp
+Speak quietly. # id: clinic_quiet # voice: samantha
+-> END
+```
+
+`clinic_lamp` uses Sadie; `clinic_quiet` explicitly uses Samantha. An empty voice
+in a character's mapping uses the story fallback. Character names match exactly.
+The catalog is not a voice alias system: explicit `voice` tags remain raw IDs.
+
+Source and Visual edit the same documents with normal dirty state, recovery,
+save, and per-file undo. Setting defaults or mappings adds missing stable IDs
+to affected prose across loaded files. Existing IDs remain unchanged. Catalog-only
+voice additions do not alter paragraph assignments. Multi-file edits retain each
+file's own undo history; they are not one project-wide undo transaction.
+
+Use the matching current narration CLI and a player that supports these tags.
+The bundled Dimm City player supports character mappings. Existing editable
+template copies are preserved on app updates: import a fresh template ZIP from
+the release, or regenerate your project template with the updated Ink skill.
+Then select that copy and make a full web export. Classic remains a text player.

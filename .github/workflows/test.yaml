@@ -64,7 +64,7 @@ jobs:
             Windows) npm run build-package -- win64 ;;
           esac
       - name: Packaged author workflows
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: bash
         run: |
           case "$RUNNER_OS" in

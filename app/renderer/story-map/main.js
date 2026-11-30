@@ -1,11 +1,17 @@
 import { mount, unmount, flushSync } from 'svelte';
 import { writable } from 'svelte/store';
 import StoryMap from './StoryMap.svelte';
+import StorySettings from './StorySettings.svelte';
 import '@xyflow/svelte/dist/style.css';
 
 export function mountStoryMap(target, api) {
     const model = writable({ nodes: [], edges: [], selected: null, connection: null, pending: null, error: null, editing: false, text: null, textKey: null });
     const component = flushSync(() => mount(StoryMap, { target, props: { model, api } }));
+    return { update: value => model.set(value), dispose: () => unmount(component) };
+}
+export function mountStorySettings(target, api) {
+    const model = writable({ story: null, error: null });
+    const component = flushSync(() => mount(StorySettings, { target, props: { model, api } }));
     return { update: value => model.set(value), dispose: () => unmount(component) };
 }
 
