@@ -62,7 +62,7 @@ jobs:
             target: --linux AppImage --x64
           - os: windows-latest
             target: --win nsis --x64
-          - os: macos-latest
+          - os: macos-26-intel
             target: --mac zip --universal
     runs-on: ${{ matrix.os }}
     defaults:
