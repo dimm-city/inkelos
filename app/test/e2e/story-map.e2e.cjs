@@ -34,7 +34,13 @@ describe('Svelte Story Map in the real app', function() {
             await page.locator('#editor .cm-content').waitFor({ state: 'attached' });
             await page.waitForFunction(() => require('./inkProject').InkProject.currentProject?.ready && require('./inkProject').InkProject.currentProject.files.length === 2);
             await page.evaluate(() => {
-                require('electron').ipcRenderer.on('play-requires-input', (event, sessionId) => { window.storyMapPromptId = sessionId; });
+                const ipc = require('electron').ipcRenderer;
+                ipc.on('compile-complete', (event, sessionId) => {
+                    if (window.jQuery('#player .hiddenBuffer .innerText').data('sessionId') === sessionId) window.storyMapCompiledId = sessionId;
+                });
+                ipc.on('play-requires-input', (event, sessionId) => {
+                    if (sessionId === window.storyMapCompiledId) window.storyMapPromptId = sessionId;
+                });
             });
             await (await app.browserWindow(initial)).evaluate(window => window.hide());
             const size = await (await app.browserWindow(page)).evaluate(window => { window.setSize(1500, 950); window.focus(); return window.getContentSize(); });
@@ -221,7 +227,9 @@ describe('Svelte Story Map in the real app', function() {
             await group.getByRole('button',{name:'Expand Functions',exact:true}).click();
             // Source edits debounce compilation; click only the prompt for the latest source.
             await page.waitForFunction(() => require('./inkProject').InkProject.currentProject.files.every(file => !file.compilerVersionDirty) &&
-                window.storyMapPromptId && window.jQuery('#player .innerText.active').data('sessionId') === window.storyMapPromptId);
+                document.querySelector('#compile-status').textContent === 'Ready' && window.storyMapCompiledId &&
+                window.storyMapCompiledId === window.storyMapPromptId &&
+                window.jQuery('#player .innerText.active').data('sessionId') === window.storyMapPromptId);
             await page.locator('#player .innerText.active').getByText('Return home',{exact:true}).click();await page.locator('#player .innerText.active').getByText('You are home.',{exact:true}).waitFor();
             await closeElectron(app);app=null;await launch('A blue lantern glows.');
             await card('story.ink#home').getByRole('button',{name:'Expand home',exact:true}).waitFor();
