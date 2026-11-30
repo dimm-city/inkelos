@@ -8,7 +8,8 @@ const i18n = require('./i18n/i18n.js');
 
 const electronWindowOptions = {
     width: 340,
-    height: 270,
+    icon: path.join(__dirname, "../renderer/about/icon256.png"),
+    height: 300,
     resizable: false,
     show: false,
     autoHideMenuBar: true,
@@ -36,7 +37,7 @@ var aboutWindow = null;
 
 
 function AboutWindow(theme) {
-    electronWindowOptions.title = i18n._("About Inky");
+    electronWindowOptions.title = i18n._("About ") + electron.app.getName();
 
     var w = new BrowserWindow(electronWindowOptions);
     w.loadURL("file://" + __dirname + "/../renderer/about/about.html");
@@ -44,6 +45,7 @@ function AboutWindow(theme) {
     w.webContents.on("did-finish-load", () => {
         w.webContents.send("set-about-data", {
             "inkyVersion": electron.app.getVersion(),
+            "appName": electron.app.getName(),
             "inkVersion": inkVersion,
             "inkjsVersion": inkjsPackage.version
         });

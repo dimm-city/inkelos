@@ -15,7 +15,7 @@ let library, selected, sourceDirectory, busy = false;
 function showSelection() {
     const directory = list.value;
     use.disabled = false;
-    location.textContent = directory || i18n._("Classic is built into Inky.");
+    location.textContent = directory || i18n._("Classic is built in.");
     if( directory ) {
         try {
             if( !fs.statSync(path.join(directory, 'index.html')).isFile() ) throw new Error();

@@ -69,11 +69,11 @@ jobs:
         run: |
           case "$RUNNER_OS" in
             Linux)
-              sudo chown root:root ../Inky-linux-x64/chrome-sandbox
-              sudo chmod 4755 ../Inky-linux-x64/chrome-sandbox
-              CHROMIUM_PATH=/usr/bin/google-chrome INKY_EXECUTABLE=../Inky-linux-x64/Inky xvfb-run -a npm run test:e2e ;;
-            macOS) INKY_EXECUTABLE=../Inky-darwin-universal/Inky.app/Contents/MacOS/Inky npm run test:e2e ;;
-            Windows) INKY_EXECUTABLE=../Inky-win32-x64/Inky.exe npm run test:e2e ;;
+              sudo chown root:root ../Inkelos-linux-x64/chrome-sandbox
+              sudo chmod 4755 ../Inkelos-linux-x64/chrome-sandbox
+              CHROMIUM_PATH=/usr/bin/google-chrome INKY_EXECUTABLE=../Inkelos-linux-x64/inkelos xvfb-run -a npm run test:e2e ;;
+            macOS) INKY_EXECUTABLE=../Inkelos-darwin-universal/Inkelos.app/Contents/MacOS/inkelos npm run test:e2e ;;
+            Windows) INKY_EXECUTABLE=../Inkelos-win32-x64/inkelos.exe npm run test:e2e ;;
           esac
       - name: Keep failure screenshots
         if: failure()

@@ -13,6 +13,7 @@ async function run(platform, fail = false, host = 'linux', dmgAvailable = true) 
     }, require(name) {
         if (name === 'fs') return { existsSync: () => false, rmSync: name => removed.push(name) };
         if (name === 'path') return path;
+        if (name === './package.json') return require('../package.json');
         if (name === 'child_process') return { exec(command, callback) { callback(null, '', ''); } };
         if (name === 'appdmg') {
             if (!dmgAvailable) throw new Error('Cannot find optional DMG native module');
@@ -65,4 +66,18 @@ test('a local macOS app build does not load optional DMG native modules', async 
     assert.equal(result.exitCode, 0, result.errors.join('\n'));
     assert.equal(result.packaged.length, 1);
     assert.equal(result.packaged[0].platform, 'darwin');
+});
+
+test('native packages use the fork identity without changing compiler and template packaging', async () => {
+    for (const platform of ['linux', 'win64', 'mac']) {
+        const result = await run(platform, false, 'darwin');
+        assert.equal(result.exitCode, 0, result.errors.join('\n'));
+        const options = result.packaged[0];
+        assert.equal(options.name, 'Inkelos');
+        assert.equal(options.executableName, 'inkelos');
+        assert.equal(options.appBundleId, 'city.dimm.inkelos');
+        if (platform === 'win64') assert.equal(options.win32metadata.CompanyName, 'Dimm City');
+        assert.equal(options.asar.unpackDir, 'main-process/ink');
+        assert(options.extraResource.endsWith(path.sep + 'templates'));
+    }
 });

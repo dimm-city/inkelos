@@ -352,6 +352,12 @@ describe('packaged and development author workflows', function() {
         const opened = app.waitForEvent('window'); await menu('About'); const about = await opened;
         about.setDefaultTimeout(10000);
         await about.waitForFunction(() => document.querySelector('#version-inkjs')?.innerText === 'inkjs version: 2.4.0');
+        assert.equal(await app.evaluate(({app}) => app.getName()), 'Inkelos');
+        assert.equal(await (await app.browserWindow(about)).evaluate(window => window.getTitle()), 'About Inkelos');
+        assert.equal(await about.locator('h1').innerText(), 'Inkelos');
+        assert.match(await about.locator('#version-inky').innerText(), /^Inkelos version:/);
+        assert.match(await about.locator('body').innerText(), /Based on Inky by inkle/);
+        assert(await about.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'The branded About screen must fit its native window');
         testStage = 'closing About and restoring native project focus';
         const closed = about.waitForEvent('close');
         await (await app.browserWindow(about)).evaluate(window => window.close());

@@ -28,7 +28,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         host = document.createElement('aside');
         host.id = 'inky-browser-preview';
-        host.setAttribute('aria-label', 'Inky live browser preview');
+        host.setAttribute('aria-label', 'Live browser preview');
         const shadow = host.attachShadow({ mode: 'open' });
         shadow.innerHTML = '<style>:host{position:fixed;bottom:12px;right:12px;z-index:2147483647;max-width:min(440px,calc(100vw - 24px));font:14px/1.4 system-ui,sans-serif;color:#fff}:host([hidden]){display:none}div{display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:#18212f;border:1px solid #8192a8;border-radius:6px;padding:10px;box-shadow:0 2px 12px #0006;max-height:50vh;overflow:auto}span{flex:1;min-width:120px;overflow-wrap:anywhere}:host([data-state=error]) span,:host([data-state=restart]) span{flex-basis:100%}[data-action=hide]{margin-left:auto}button{font:inherit;min-height:36px;padding:6px 10px;cursor:pointer}button[hidden]{display:none}button:focus-visible{outline:2px solid #8bded5;outline-offset:2px}</style><div><span role="status"></span><button type="button" data-action="restart" hidden>Restart preview</button><button type="button" data-action="hide" aria-label="Hide preview status">Hide</button></div>';
         notice = shadow.querySelector('span');
@@ -72,6 +72,6 @@
         void update();
     };
     source.onopen = () => renderStatus(status);
-    source.onerror = () => renderStatus({ message: 'Preview disconnected · Waiting for Inky', state: 'error' });
+    source.onerror = () => renderStatus({ message: 'Preview disconnected · Waiting for the editor', state: 'error' });
     window.addEventListener('pagehide', () => { clearTimeout(hideTimer); source.close(); });
 })();

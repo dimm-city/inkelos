@@ -1,12 +1,12 @@
 {
-  "name": "inky",
-  "productName": "Inky",
+  "name": "inkelos",
+  "productName": "Inkelos",
   "version": "0.15.2",
-  "description": "An editor for ink",
+  "description": "Make dreams playable. An Ink story editor based on Inky.",
   "main": "main-process/main.js",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/inkle/inky.git"
+    "url": "git+https://github.com/dimm-city/inky.git"
   },
   "scripts": {
     "postinstall": "node ../build/createDocumentnavigation.js && markdown-html resources/Documentation/WritingWithInk.md -s resources/Documentation/documentation.css -o renderer/documentation/embedded.html && npm run build:map",
@@ -24,12 +24,12 @@
     "narrative",
     "editor"
   ],
-  "author": "inkle Ltd",
+  "author": "Dimm City",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/inkly/inky/issues"
+    "url": "https://github.com/dimm-city/inky/issues"
   },
-  "homepage": "http://www.inklestudios.com/ink",
+  "homepage": "https://github.com/dimm-city/inky",
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",

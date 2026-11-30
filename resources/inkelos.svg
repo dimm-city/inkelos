@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Inkelos — make dreams playable</title>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="#111827"/>
+  <path d="M697 202a280 280 0 1 0 125 428 258 258 0 0 1-125-428Z" fill="#f4c77b"/>
+  <path d="m512 350 158 205-158 227-158-227Z" fill="#f4f1e8" stroke="#111827" stroke-width="24" stroke-linejoin="round"/>
+  <circle cx="512" cy="532" r="37" fill="#111827"/>
+  <path d="M512 567v205m0-22v62m0 0-153 72m153-72 153 72" fill="none" stroke="#7ce3cf" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="348" cy="888" r="24" fill="#7ce3cf"/>
+  <circle cx="676" cy="888" r="24" fill="#7ce3cf"/>
+  <path d="m786 265 13 30 32 13-32 13-13 31-13-31-31-13 31-13Z" fill="#7ce3cf"/>
+</svg>

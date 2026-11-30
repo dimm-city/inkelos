@@ -79,7 +79,7 @@ test('incompatible updates expose restart; reconnect preserves the recovery stat
     assert.equal(game.root.querySelector('[data-action=restart]').hidden, false);
     game.expire(); assert.equal(game.host.hidden, false);
     game.events.onerror();
-    assert.match(game.root.querySelector('[role=status]').textContent, /Waiting for Inky/);
+    assert.match(game.root.querySelector('[role=status]').textContent, /Waiting for the editor/);
     assert.equal(game.root.querySelector('[data-action=restart]').hidden, true);
     game.events.onopen();
     assert.equal(game.root.querySelector('[data-action=restart]').hidden, false);

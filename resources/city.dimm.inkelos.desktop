@@ -1,0 +1,9 @@
+#!/usr/bin/env xdg-open
+[Desktop Entry]
+Type=Application
+Categories=Development;IDE;
+Name=Inkelos
+Comment=Make dreams playable — an Ink story editor
+Exec=inkelos %F
+Icon=inkelos
+Terminal=false

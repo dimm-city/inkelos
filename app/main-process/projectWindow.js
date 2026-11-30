@@ -55,7 +55,8 @@ function ProjectWindow(filePath) {
         e => e.checked
     ).label.toLowerCase();
 
-    electronWindowOptions.title = i18n._("Inky");
+    electronWindowOptions.title = electron.app.getName();
+    electronWindowOptions.icon = path.join(__dirname, "../renderer/about/icon256.png");
     this.browserWindow = new BrowserWindow(electronWindowOptions);
     this.browserWindow.loadURL("file://" + __dirname + "/../renderer/index.html");
     this.browserWindow.setSheetOffset(49);

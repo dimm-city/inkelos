@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { exec } = require('child_process');
 const packager = require('@electron/packager');
+const appPackage = require('./package.json');
 
 const allPlatforms = ["mac", "win64", "linux"];
 
@@ -72,7 +73,7 @@ async function makeDMG() {
     return new Promise((resolve, reject) => {
         const ee = appdmg({ 
             source: path.normalize("../resources/appdmg.json"), 
-            target: path.normalize("../ReleaseUpload/Inky.dmg")
+            target: path.normalize("../ReleaseUpload/Inkelos.dmg")
         });
         
         ee.on('progress', function (info) {
@@ -82,12 +83,12 @@ async function makeDMG() {
         });
         
         ee.on('finish', function () {
-            console.log("Successfully created Inky.dmg");
+            console.log("Successfully created Inkelos.dmg");
             resolve();
         });
         
         ee.on('error', function (err) {
-            console.error("Error when creating Inky.dmg:", err);
+            console.error("Error when creating Inkelos.dmg:", err);
             reject(err);
         });
     });
@@ -119,16 +120,16 @@ async function buildPackageForPlatform(targetPlatform) {
     let outputAppDirPath;
     let finalZipOrDmgPath;
     if( targetPlatform == "mac" ) {
-        outputAppDirPath = "../Inky-darwin-universal";
-        finalZipOrDmgPath = "../ReleaseUpload/Inky_mac.dmg";
+        outputAppDirPath = "../Inkelos-darwin-universal";
+        finalZipOrDmgPath = "../ReleaseUpload/Inkelos_mac.dmg";
     }
     else if( targetPlatform == "win64" ) {
-        outputAppDirPath = "../Inky-win32-x64";
-        finalZipOrDmgPath = "../ReleaseUpload/Inky_windows_64.zip";
+        outputAppDirPath = "../Inkelos-win32-x64";
+        finalZipOrDmgPath = "../ReleaseUpload/Inkelos_windows_64.zip";
     }
     else if( targetPlatform == "linux" ) {
-        outputAppDirPath = "../Inky-linux-x64";
-        finalZipOrDmgPath = "../ReleaseUpload/Inky_linux.zip";
+        outputAppDirPath = "../Inkelos-linux-x64";
+        finalZipOrDmgPath = "../ReleaseUpload/Inkelos_linux.zip";
     } else {
         throw "Unexpected platform: "+targetPlatform;
     }
@@ -145,10 +146,11 @@ async function buildPackageForPlatform(targetPlatform) {
     let opts = {
         dir: '.', // Source directory (app directory)
         out: "..",
-        name: 'Inky', 
+        name: appPackage.productName,
+        executableName: appPackage.name,
         overwrite: true,
-        extendInfo: '../resources/info.plist',
-        appBundleId: 'com.inkle.inky',
+        extendInfo: '../resources/Info.plist',
+        appBundleId: 'city.dimm.inkelos',
         prune: true,
         extraResource: path.resolve(__dirname, '../templates'),
         asar: {
@@ -167,7 +169,7 @@ async function buildPackageForPlatform(targetPlatform) {
         if( shouldCodesign ) {
             opts.osxSign = true;
             opts.osxNotarize = {
-                keychainProfile: "inkle"
+                keychainProfile: "inkelos"
             };
         }
     }
@@ -176,10 +178,10 @@ async function buildPackageForPlatform(targetPlatform) {
         opts.arch = "x64";
         opts.icon = '../resources/Icon1024.png.ico';
         opts.win32metadata = {
-            CompanyName: "inkle Ltd",
-            FileDescription: "Inky",
-            OriginalFilename: "Inky",
-            InternalName: "Inky"
+            CompanyName: "Dimm City",
+            FileDescription: appPackage.productName,
+            OriginalFilename: appPackage.name + ".exe",
+            InternalName: appPackage.name
         }
         opts.ignore = ['inklecate_mac', 'build-package.js']
     }
