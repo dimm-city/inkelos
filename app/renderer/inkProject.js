@@ -545,6 +545,7 @@ InkProject.prototype.tryClose = function() {
             if( response == 0 ) {
                 this.save(success => {
                     if( success ) this.closeImmediate();
+                    else ipcRenderer.send('project-cancelled-close');
                 });
             }
             

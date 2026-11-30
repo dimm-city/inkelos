@@ -1,4 +1,5 @@
 const {app, BrowserWindow, ipcMain, dialog, ipcRenderer, Menu} = require('electron')
+app.setName(require('../package.json').productName);
 const i18n = require("./i18n/i18n.js")
 const {ProjectWindow} = require("./projectWindow.js");
 const {DocumentationWindow} = require("./documentationWindow.js");
@@ -11,6 +12,21 @@ const { createWebActions } = require('./webActions.js');
 const { registerWebExportHandlers } = require('./webExporter.js');
 const { registerSourcePersistenceHandlers } = require('./sourcePersistence.js');
 const { registerRecoveryHandlers } = require('./sourceRecovery.js');
+const { createUpdates } = require('./updates.js');
+
+const updates = createUpdates({
+    app, dialog, translate: text => i18n._(text),
+    readSettings: () => ProjectWindow.getViewSettings().updates,
+    saveSettings: value => ProjectWindow.addOrChangeViewSetting('updates', value),
+    nativeSupported: require('fs').existsSync(require('path').join(process.resourcesPath, 'app-update.yml')) &&
+        (process.platform === 'win32' || (process.platform === 'linux' && !!process.env.APPIMAGE)),
+    openExternal: url => require('electron').shell.openExternal(url),
+    restoreWindow: () => { isQuitting = false; if (!ProjectWindow.all().length) ProjectWindow.createEmpty(); },
+    changed: () => {
+        AppMenus.setUpdatesMenu(updates.menu());
+        AppMenus.refresh();
+    }
+});
 
 const webActions = createWebActions({
     windows: ProjectWindow, app, dialog,
@@ -136,6 +152,7 @@ app.on('before-quit', function () {
 
 ipcMain.on("project-cancelled-close", (event) => {
     isQuitting = false;
+    updates.cancelRestart();
 });
 
 // This method will be called when Electron has finished
@@ -283,6 +300,7 @@ app.on('ready', function () {
     AppMenus.setZoom(ProjectWindow.getViewSettings().zoom);
     AppMenus.setAnimationEnabled(ProjectWindow.getViewSettings().animationEnabled);
     AppMenus.setAutoCompleteDisabled(ProjectWindow.getViewSettings().autoCompleteDisabled)
+    AppMenus.setUpdatesMenu(updates.menu());
 
     AppMenus.refresh();
     ProjectWindow.setEvents({
@@ -332,6 +350,7 @@ app.on('ready', function () {
     DocumentationWindow.changeTheme(theme);
 
     hasFinishedLaunch = true;
+    updates.start();
 
     // Debug
     //w.openDevTools();

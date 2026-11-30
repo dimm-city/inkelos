@@ -22,6 +22,7 @@ Maintained by Dimm City. The rebrand changes the app identity; existing `.ink` s
 - **File watching**: Modern text editors, including Inkelos, watch for changes to files on disk, so that if you change them it reflects those changes. This is especially helpful if you keep your **ink** in source control.
 - **Debug and Preview**: Switch the right pane between the debugger and your selected web template. Each keeps its own playthrough; web preview updates when you save.
 - **Unsaved-work recovery**: Restore the last completed recovery snapshot after an interruption, including untitled stories and included files.
+- **Release channels and updates**: Choose Stable, Beta, or Alpha under **Help → Updates**. Download and restart prompts keep you in control. See the [update guide](docs/updates.md) for platform support and release builds.
 
 ## Web templates
 

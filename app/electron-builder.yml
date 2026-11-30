@@ -1,0 +1,44 @@
+appId: city.dimm.inkelos
+productName: Inkelos
+directories:
+  output: ../ReleaseUpload
+  buildResources: ../resources
+asarUnpack:
+  - main-process/ink/**
+extraResources:
+  - from: ../templates
+    to: templates
+files:
+  - '**/*'
+  - '!test{,/**/*}'
+  - '!build-package.js'
+  - '!story-map{,/**/*}'
+  - '!story-map.vite.config.mjs'
+publish:
+  provider: github
+  owner: dimm-city
+  repo: inkelos
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+fileAssociations:
+  - ext: ink
+    name: Ink Story
+    role: Editor
+linux:
+  target: AppImage
+  executableName: inkelos
+  icon: Icon1024.png
+  category: Development
+win:
+  target: nsis
+  executableName: inkelos
+  icon: Icon1024.png.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target: zip
+  icon: Icon.icns
+  identity: null
+  category: public.app-category.developer-tools

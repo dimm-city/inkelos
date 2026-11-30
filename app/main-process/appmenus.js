@@ -15,6 +15,7 @@ let theme = null;
 let zoom = null;
 let animationEnabled = null;
 let autoCompleteDisabled = null; // default on
+let updatesMenu = [];
 
 
 let callbacks = {
@@ -433,6 +434,7 @@ function refresh() {
                     accelerator: 'F1',
                     click: callbacks.showDocs
                 },
+                { label: i18n._('Updates'), submenu: updatesMenu },
             ]
         },
     ];
@@ -521,6 +523,7 @@ exports.AppMenus = {
     setZoom : (z) => zoom = z,
     setAnimationEnabled : (e) => animationEnabled = e,
     setAutoCompleteDisabled : (e) => autoCompleteDisabled = e,
+    setUpdatesMenu : (items) => updatesMenu = items,
     setCustomSnippetMenus : (snippets) => {customInkSnippets = snippets},
     refresh : refresh
 }

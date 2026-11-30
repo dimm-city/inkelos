@@ -28,6 +28,10 @@ Use the existing plain JavaScript modules; a framework migration is not required
 - `ProjectWindow` owns native dialogs, project web settings and the browser-preview
   lifecycle. Persistent template/export choices remain in the existing story
   settings file; do not introduce a second settings store.
+- `main-process/updates.js` owns release checks, channel filtering and update
+  consent. App preferences stay in the existing view settings. Installation must
+  wait for every document's normal close/save guard; a canceled or failed save
+  cancels the restart. Release packaging and platform limits are in [the update guide](docs/updates.md).
 - `PreviewPane` owns Debug/Web visibility and its sandboxed loopback iframe. Both
   runtimes remain mounted and independent. Its measured width is shared with the
   top toolbar; preview messages use the bottom status bar. `ProjectWindow` owns the shared preview

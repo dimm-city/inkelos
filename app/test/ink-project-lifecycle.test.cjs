@@ -4,11 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
-function fixture() {
+function fixture(response = 2) {
     const filename = path.join(__dirname, '../renderer/inkProject.js'), realRequire = createRequire(filename), sent = [];
     const view = { setFiles() {}, setMainInkFilename() {} };
     const context = { exports: {}, console, clearTimeout, setTimeout, require(name) {
-        if (name === 'electron') return { ipcRenderer: { on() {}, send: (...args) => sent.push(args) } };
+        if (name === 'electron') return { ipcRenderer: { on() {}, send: (...args) => sent.push(args), invoke: async () => ({ response }) } };
         if (name === './editorView.js') return { EditorView: view };
         if (name === './navView.js') return { NavView: view };
         if (['./playerView.js', './inkFile.js', './liveCompiler.js'].includes(name)) return {};
@@ -41,4 +41,16 @@ test('an external unlink removes the file from the model without deleting a recr
     const remove = project.removeInkFile || project.deleteInkFile;
     remove.call(project, file);
     assert.equal(deletes, 0); assert.equal(disposed, 1); assert.deepEqual(project.files, [main]);
+});
+test('canceling or failing Save before close also cancels a pending update restart', async () => {
+    for (const response of [0, 2]) {
+        const { project, sent } = fixture(response);
+        project.unsavedFiles = [{}];
+        project.hasUnsavedChanges = true;
+        project.save = callback => callback(false);
+        project.closeImmediate = () => assert.fail('unsaved project must stay open');
+        project.tryClose();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(sent, [['project-cancelled-close']]);
+    }
 });

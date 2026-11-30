@@ -1,167 +1,131 @@
-name: Build the executables
+name: Build and release Inkelos
 
-on: workflow_dispatch
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version: 1.2.3, 1.2.3-beta.1, or 1.2.3-alpha.1'
+        required: true
+        type: string
 
-defaults:
-  run:
-    shell: bash
+permissions:
+  contents: read
 
 jobs:
-  build:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
-
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Validate release version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          VERSION="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
+          VERSION="${VERSION#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]]; then
+            echo '::error::Use a stable version or an alpha.N/beta.N prerelease.'
+            exit 1
+          fi
+          TAG_COMMIT="$(git rev-parse -q --verify "refs/tags/v$VERSION^{commit}" || true)"
+          if [[ -n "$TAG_COMMIT" && "$TAG_COMMIT" != "$(git rev-parse HEAD)" ]]; then
+            echo '::error::The release tag already points to another commit.'
+            exit 1
+          fi
+          PRERELEASE=false
+          if [[ "$VERSION" == *-* ]]; then
+            PRERELEASE=true
+          elif ! git merge-base --is-ancestor HEAD "origin/$DEFAULT_BRANCH"; then
+            echo '::error::Stable releases must come from the default branch.'
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: --linux AppImage --x64
+          - os: windows-latest
+            target: --win nsis --x64
+          - os: macos-latest
+            target: --mac zip --universal
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
         with:
           lfs: true
-
-      - name: Set app configuration
-        env:
-          APP_NAME: inkelos
-          DESCRIPTION: "An editor for ink: inkle's narrative scripting language"
-
-          # This must be of the format "N.N.N", where the N's are all numbers
-          VERSION: 0.16.0
-
-          # By default, the author will be your name on GitHub. You can manually change this.
-          AUTHOR: "Dimm City"
-
-        run: |
-          echo "APP_NAME=${APP_NAME}" >> $GITHUB_ENV
-          echo "DESCRIPTION=${DESCRIPTION}" >> $GITHUB_ENV
-          echo "VERSION=${VERSION}" >> $GITHUB_ENV
-          echo "AUTHOR=${AUTHOR}" >> $GITHUB_ENV
-
-      - name: Install Node.js
-        uses: actions/setup-node@v1
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-
-      - name: Test for presence of Windows codesigning secrets
-        id: vars
-        shell: bash
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Set release version
+        run: npm version "$VERSION" --no-git-tag-version --ignore-scripts --allow-same-version
+      - run: npm run dist -- ${{ matrix.target }}
+      - name: Verify Linux updater download and restart guards
+        if: runner.os == 'Linux'
         run: |
-          unset HAS_WINDOWS_CREDS
-          if [[ -n $CERTIFICATE_WINDOWS_PFX ]]; then HAS_WINDOWS_CREDS='true' ; fi
-          echo set-output name=HAS_WINDOWS_CREDS::${HAS_WINDOWS_CREDS}
+          sudo chown root:root ../ReleaseUpload/linux-unpacked/chrome-sandbox
+          sudo chmod 4755 ../ReleaseUpload/linux-unpacked/chrome-sandbox
+          APPIMAGE="$(realpath "../ReleaseUpload/Inkelos-$VERSION-linux-x86_64.AppImage")" \
+            INKY_EXECUTABLE=../ReleaseUpload/linux-unpacked/inkelos \
+            xvfb-run -a npx mocha --timeout 30000 test/e2e/updates.e2e.cjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            ReleaseUpload/*.AppImage
+            ReleaseUpload/*.exe
+            ReleaseUpload/*.zip
+            ReleaseUpload/*.yml
+            ReleaseUpload/*.blockmap
+            !ReleaseUpload/builder-debug.yml
+
+  release:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish complete release
         env:
-          CERTIFICATE_WINDOWS_PFX: ${{ secrets.CERTIFICATE_WINDOWS_PFX }}
-
-      - name: Create icon from PNG
-        if: matrix.os == 'macos-latest'
-        run: ./resources/makeIcns.command
-
-      - name: Set up Electron app environment
-        working-directory: ./app
-        run: npm install
-
-      # insures that the index.html has been built
-      - name: Build electron app (Mac x64)
-        if: matrix.os == 'macos-latest'
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          COMMIT: ${{ github.sha }}
         run: |
-          npx --yes @electron/packager app Inkelos --executable-name=inkelos --extra-resource=templates --platform=darwin --arch=x64 --icon=./resources/Icon.icns --extend-info=./resources/Info.plist --app-bundle-id=city.dimm.inkelos --prune --asar.unpackDir="main-process/ink" --ignore="inklecate_win.exe"
-          mkdir -p ReleaseUpload
-          ditto -c -k --keepParent Inkelos-darwin-x64/Inkelos.app ReleaseUpload/Inkelos_mac.zip
-
-      - name: Build electron app (Win)
-        if: matrix.os == 'windows-latest'
-        run: |
-          npx --yes @electron/packager app Inkelos --executable-name=inkelos --extra-resource=templates --platform=win32  --arch=x64 --icon=./resources/Icon1024.png.ico --prune --asar.unpackDir="main-process/ink" --ignore="inklecate_mac" --win32metadata.ProductName="Inkelos" --win32metadata.CompanyName="Dimm City" --win32metadata.FileDescription="Inkelos" --win32metadata.OriginalFilename="inkelos.exe" --win32metadata.InternalName="inkelos"
-          mkdir -p ReleaseUpload
-          7z a -tzip Inkelos-win32-x64.zip Inkelos-win32-x64
-          mv Inkelos-win32-x64.zip ReleaseUpload/Inkelos-win32-x64.zip
-
-      
-      - name: Build electron app (Ubuntu)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          npx --yes @electron/packager app Inkelos --executable-name=inkelos --extra-resource=templates --platform=linux --arch=x64 --icon=./resources/Icon.icns --extend-info=resources/Info.plist --prune --asar.unpackDir="main-process/ink" --ignore="inklecate_mac"
-          mkdir -p ReleaseUpload
-          zip -r ReleaseUpload/Inkelos_linux.zip Inkelos-linux-x64
-
-
-
-      - name: Add MacOS certs
-        if: matrix.os == 'macos-latest'
-        shell: bash
-        run: |
-          if ! [[ -n $CERTIFICATE_OSX_APPLICATION && -n $CERTIFICATE_PASSWORD ]]; then exit 0 ; fi
-          KEY_CHAIN=build.keychain
-          CERTIFICATE_P12=certificate.p12
-          echo $CERTIFICATE_OSX_APPLICATION | base64 --decode > $CERTIFICATE_P12
-          security create-keychain -p actions $KEY_CHAIN
-          security default-keychain -s $KEY_CHAIN
-          security unlock-keychain -p actions $KEY_CHAIN
-          security import $CERTIFICATE_P12 -k $KEY_CHAIN -P $CERTIFICATE_PASSWORD -T /usr/bin/codesign;
-          security set-key-partition-list -S apple-tool:,apple: -s -k actions $KEY_CHAIN
-          rm -fr *.p12
-        env:
-          CERTIFICATE_OSX_APPLICATION: ${{ secrets.CERTIFICATE_OSX_APPLICATION }}
-          CERTIFICATE_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
-
-      - name: Add Windows certificate
-        if: matrix.os == 'windows-latest' && steps.vars.outputs.HAS_WINDOWS_CREDS
-        id: write_file
-        uses: timheuer/base64-to-file@v1
-        with:
-          fileName: "win-certificate.pfx"
-          encodedString: ${{ secrets.CERTIFICATE_WINDOWS_PFX }}
-
-      # If there is no passed-in tag, we auto-generate one based on run number
-      # This makes sure a different process (e.g. a Windows build vs Mac build) hasn't created it
-      - name: Check if auto-generated tag exists
-        uses: actions/github-script@v4
-        id: autogeneratedTagExists
-        with:
-          github-token: ${{secrets.GITHUB_TOKEN}}
-          script: |
-            try {
-              const result = await github.git.getRef({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                ref: `tags/${context.runNumber}.0.0`
-              })
-              console.log("Found!")
-              console.log(result)
-              return true
-            } catch(e) {
-              console.log("Failed", e)
-              return false
-            }
-
-      # TODO: The previous GH script should just create the tag if needed
-      - name: Create tag if needed
-        uses: negz/create-tag@v1
-        if: ${{ !steps.autogeneratedTagExists.outputs.result && !startsWith(github.ref, 'refs/tags/v') }}
-        with:
-          version: ${{ format('{0}.0.0', github.run_number) }}
-          message: Auto-generated by GitHub Actions
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      # The next two steps are identical, except for explicitly passing in the tag name in the latter
-      # I wish I knew how to do this in a more elegant way.
-      # See also: I'd love to abstract out the startsWith() check and generated tag name into variable
-      
-      - name: Release on GitHub (Built via Tag)
-        uses: softprops/action-gh-release@v1
-        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          files: |
-            ReleaseUpload/**/*.zip
-            
-      
-      - name: Release on GitHub (Automated Tag)
-        uses: softprops/action-gh-release@v1
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ format('{0}.0.0', github.run_number) }}
-          files: |
-            ReleaseUpload/**/*.zip
-            
+          FLAGS=(--latest)
+          if [ "$PRERELEASE" = true ]; then FLAGS=(--prerelease --latest=false); fi
+          gh release create "$TAG" release/* --target "$COMMIT" \
+            --title "Inkelos $VERSION" --generate-notes "${FLAGS[@]}"
