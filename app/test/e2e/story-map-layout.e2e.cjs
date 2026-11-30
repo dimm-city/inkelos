@@ -6,6 +6,39 @@ const path = require('node:path');
 const { chromium } = require('playwright-core');
 const { it: test } = require('mocha');
 
+test('story settings keeps artwork, character mappings and voice management within the author pane', async function() {
+    this.timeout(30000);
+    const renderer = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'), 'app/renderer');
+    const [tokens, css, bundle] = await Promise.all(['ui-tokens.css', 'story-map/generated/story-map.css', 'story-map/generated/story-map.cjs'].map(file => fs.readFile(path.join(renderer, file), 'utf8')));
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, headless: true, chromiumSandbox: true });
+    try {
+        for (const [width, height, theme] of [[820,900,''], [560,650,'dark'], [330,420,'contrast']]) {
+            const page = await browser.newPage({ viewport: { width, height } });
+            const errors = []; page.on('pageerror', error => errors.push(error.message));
+            await page.setContent(`<body class="window ${theme}" style="margin:0"><section id="story-settings-workspace" style="position:fixed;inset:0;overflow:auto;container-type:inline-size"></section></body>`);
+            await page.addStyleTag({ content: tokens + css });
+            await page.addScriptTag({ content: 'var exports = {};' + bundle + ';window.storyMap = exports;' });
+            await page.evaluate(() => {
+                const instance = window.storyMap.mountStorySettings(document.querySelector('#story-settings-workspace'), { storyCatalog() { return false; }, storyDefaults() { return false; }, closeStorySettings() {} });
+                instance.update({ story: { title: 'A Light for the Clinic', root: { file: {}, filename: 'stories/the-clinic-and-the-lantern.ink', images: {}, ownNarration: {} },
+                    savedVoices: ['samantha', 'sadie'], voices: ['samantha', 'sadie'], characters: [{ name: 'The night-shift medic with a long name', voice: 'sadie' }], usedCharacters: [], usedVoices: [], speakers: ['Narrator'] }, error: null });
+            });
+            await page.getByRole('heading', { name: 'Story settings', exact: true }).waitFor();
+            await page.locator('.manage-voices summary').click();
+            await page.getByRole('button', { name: '+ Add character…', exact: true }).click();
+            await page.getByRole('button', { name: '+ Add voice…', exact: true }).click();
+            for (const control of await page.locator('button:visible,input:visible,select:visible,summary:visible').all()) {
+                await control.focus(); const box = await control.boundingBox();
+                assert(box.x >= -1 && box.x + box.width <= width + 1, 'Story settings control escapes the author pane');
+                assert(box.y >= -1 && box.y + box.height <= height + 1, 'Keyboard focus must reveal the settings control');
+            }
+            assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); assert.deepEqual(errors, []);
+            if (process.env.INKY_TEST_ARTIFACTS) { await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, { recursive: true }); await page.locator('#story-settings-workspace').evaluate(el => el.scrollTop = 0); await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, `story-settings-${width}-${theme || 'light'}.png`) }); }
+            await page.close();
+        }
+    } finally { await browser.close(); }
+});
+
 test('story inspector keeps properties, errors and writing usable at narrow/short sizes in every theme', async function() {
     this.timeout(30000);
     const renderer = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'), 'app/renderer');
@@ -53,21 +86,13 @@ test('story inspector keeps properties, errors and writing usable at narrow/shor
             }));
             assert(Math.abs(narrationWidth.strip - narrationWidth.parent) < 1,
                 `${width}px ${variant}: paragraph narration must span the writing card (${JSON.stringify(narrationWidth)})`);
-            await page.getByRole('combobox', { name: 'Paragraph voice', exact: true }).fill('sadie');
             const voice = page.getByRole('combobox', { name: 'Paragraph voice', exact: true });
-            assert.equal(await voice.inputValue(), 'sadie');
-            assert.match(await page.locator('.paragraph-controls .narration-hint').textContent(), /Enter to apply/,
-                'Pending input must not show the previous inherited-voice status');
-            if (width === 820 && variant === 'normal' && process.env.INKY_TEST_ARTIFACTS) {
-                await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, { recursive: true });
-                await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'inspector-pending-voice.png') });
-            }
-            await voice.press('Enter');
-            assert.deepEqual(await page.evaluate(() => window.narrationEdits), [{ voice: 'sadie' }], 'Enter commits a voice edit once');
-            await voice.fill('grete'); await voice.press('Escape');
-            assert.equal(await voice.inputValue(), 'samantha', 'Escape restores the committed voice');
-            assert.deepEqual(await page.evaluate(() => window.narrationEdits), [{ voice: 'sadie' }], 'Cancel must not write source');
-            assert(await voice.evaluate(el => el === document.activeElement), 'Keyboard commit/cancel should retain field focus');
+            await voice.focus(); await voice.selectOption('sadie');
+            assert.deepEqual(await page.evaluate(() => window.narrationEdits), [{ voice: 'sadie' }]);
+            assert.equal(await voice.inputValue(), '', 'Rejected edits must restore the automatic voice option');
+            await voice.selectOption('');
+            assert.deepEqual(await page.evaluate(() => window.narrationEdits), [{ voice: 'sadie' }, { voice: null }], 'Voice reset must not reset character metadata');
+            assert(await voice.evaluate(el => el === document.activeElement), 'Voice selection should retain keyboard focus');
             assert(layout.scrollWidth <= layout.viewport, `${width}px ${variant}: horizontal overflow`);
             assert(Math.abs(layout.host - layout.editor) < 1, 'CodeMirror must fill the writing surface, including its blank area');
             assert(await page.locator('.map-canvas').evaluate(el => el.inert), 'covered graph controls must not remain in the tab order');

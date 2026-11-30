@@ -32,6 +32,10 @@ div {
   overflow: auto;
   border-left: 1px solid #DDD;
 }
+.story-settings-button { flex: 0 0 auto; margin: 10px 8px; padding: 10px; text-align: left; border: 1px solid transparent; border-radius: 4px; color: var(--ui-text); background: transparent; font: 600 12px system-ui, sans-serif; }
+.story-settings-button:hover, .story-settings-button[aria-pressed="true"] { background: var(--ui-hover); border-color: var(--ui-border); }
+#story-settings-workspace { position: absolute; inset: 0; overflow: auto; background: var(--ui-raised); container-type: inline-size; z-index: 7; }
+#story-settings-workspace[hidden] { display: none; }
 
 .sidebar.hidden {
   display: none;

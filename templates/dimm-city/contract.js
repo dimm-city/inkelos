@@ -1,8 +1,8 @@
 /* Shared by the packager and browser: Ink tag strings are a project contract. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.DimmInkContract = factory();
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./narrationMetadata.js'));
+  else root.DimmInkContract = factory(root.InkNarrationMetadata);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (narration) {
   'use strict';
   function tags(values) {
     const result = Object.create(null);
@@ -22,6 +22,7 @@
   // Continue may already have diverted elsewhere or reached END. Scope tags
   // are defaults; they must not become overrides on a later sibling's line.
   const narrationHeads = new WeakMap();
+  const narrationCatalogs = new WeakMap();
   function readLine(story) {
     const root = story.mainContentContainer, stream = story.state.outputStream;
     function scopes(object) {
@@ -47,9 +48,16 @@
       const result = { starts, values }; narrationHeads.set(scope, result); return result;
     }
     const origin = [...stream].reverse().find(item => item.parent)?.parent || story.state.previousPointer.container || story.state.currentPointer.container;
-    const resolved = { speaker: 'Narrator' };
-    const assign = meta => { for (const key of ['speaker', 'voice']) if (meta[key]) resolved[key] = meta[key]; };
-    for (const scope of scopes(origin)) assign(head(scope).values);
+    if (!narrationCatalogs.has(root)) narrationCatalogs.set(root, narration.catalog(story.globalTags || []));
+    const globals = head(root).values;
+    const context = { speaker: globals.speaker || 'Narrator', storyVoice: globals.voice || '', characters: narrationCatalogs.get(root).characters };
+    for (const scope of scopes(origin).slice(1)) {
+      const defaults = head(scope).values;
+      if (defaults.speaker) context.speaker = defaults.speaker;
+      if (defaults.voice) context.sectionVoice = defaults.voice;
+    }
+    const own = {};
+    const assign = meta => { for (const key of ['speaker', 'voice']) if (meta[key]) own[key] = meta[key]; };
     let value = '', inside = false, isDefault = false;
     for (const item of stream) {
       if (item.commandType === 24) {
@@ -60,6 +68,7 @@
       } else if (inside && typeof item.value === 'string') value += item.value;
       else if (typeof item.text === 'string') assign(tags([item.text])); // evaluated choice tags
     }
+    const resolved = narration.resolve(context, own);
     // Save/rewind transcripts already persist these tag strings. Normalize the
     // resolved fields there as well, so restoring does not lose inheritance.
     const values = (story.currentTags || []).filter(value => !Object.keys(tags([value])).some(key => ['speaker', 'voice'].includes(key)));

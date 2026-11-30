@@ -2,6 +2,7 @@ const { randomUUID } = require('crypto');
 const { ChangeSet, Text } = require('@codemirror/state');
 const { isolateHistory } = require('@codemirror/commands');
 const { leadingTags } = require('./inkSourceTags');
+const { catalog, validateCatalog, resolve } = require('../narrationMetadata');
 const keys = ['speaker', 'voice'];
 const escape = value => value.replace(/[\\#{}\[\]]/g, '\\$&').replace(/\/\//g, '\\/\\/');
 function validate(values) {
@@ -55,15 +56,23 @@ function annotateNarration(nodes) {
     const real = nodes.filter(node => node.file), ids = new Set(), speakers = new Set(['Narrator']), voices = new Set();
     for (const node of real) node.ownNarration = Object.fromEntries(node.tags.filter(tag => keys.includes(tag.key) && tag.value).map(tag => [tag.key, tag.value]));
     const story = real[0]?.ownNarration || {};
+    const saved = catalog((real[0]?.tags || []).map(tag => tag.key + ': ' + tag.value));
+    for (const voice of saved.voices) voices.add(voice);
+    for (const character of saved.characters) { speakers.add(character.name); if (character.voice) voices.add(character.voice); }
     for (const node of real) {
         const parent = node.path.includes('.') ? real.find(candidate => candidate.file === node.file && candidate.path === node.path.slice(0, node.path.lastIndexOf('.'))) : null;
-        node.inheritedNarration = parent?.narration || { speaker: story.speaker || 'Narrator', voice: story.voice || '' };
-        if (node === real[0]) node.inheritedNarration = { speaker: 'Narrator', voice: '' };
-        node.narration = { ...node.inheritedNarration, ...node.ownNarration };
+        node.inheritedContext = parent?.narrationContext || { speaker: story.speaker || 'Narrator', storyVoice: story.voice || '', sectionVoice: '', characters: saved.characters };
+        if (node === real[0]) node.inheritedContext = { speaker: 'Narrator', storyVoice: '', sectionVoice: '', characters: saved.characters };
+        node.inheritedNarration = resolve(node.inheritedContext);
+        node.automaticNarration = resolve(node.inheritedContext, { speaker: node.ownNarration.speaker });
+        node.narrationContext = { ...node.inheritedContext, speaker: node.ownNarration.speaker || node.inheritedContext.speaker };
+        if (node === real[0]) node.narrationContext.storyVoice = story.voice || '';
+        else if (node.ownNarration.voice) { node.narrationContext.sectionVoice = node.ownNarration.voice; node.narrationContext.sectionLabel = node.kind + ': ' + node.title; }
+        node.narration = resolve(node.narrationContext);
         if (node.narration.speaker) speakers.add(node.narration.speaker);
         if (node.narration.voice) voices.add(node.narration.voice);
         for (const block of node.textBlocks) {
-            block.defaults = node.narration; block.ids = ids;
+            block.defaults = node.narration; block.context = node.narrationContext; block.ids = ids;
             annotateBlock(block, node.narration, ids, block.from === node.textBlocks[0].from ? node.tags.findLast(tag => tag.key === 'id') : null);
             for (const paragraph of block.paragraphs) {
                 speakers.add(paragraph.speaker); if (paragraph.voice) voices.add(paragraph.voice);
@@ -81,7 +90,8 @@ function annotateBlock(block, defaults, ids, firstId = null) {
         row.id = own.id || (index === 0 ? firstId?.value : '') || '';
         if (index === 0 && firstId && !own.id) block.externalIdTag = firstId;
         if (row.id) ids.add(row.id);
-        return row.text.trim() ? [{ ...row, index, own, id: row.id, speaker: own.speaker || defaults.speaker, voice: own.voice || defaults.voice }] : [];
+        const context = block.context || { speaker: defaults.speaker, storyVoice: defaults.voice };
+        return row.text.trim() ? [{ ...row, index, own, id: row.id, automaticNarration: resolve(context, { speaker: own.speaker }), ...resolve(context, own) }] : [];
     });
 }
 function draftBlock(block, text, content, start) {
@@ -132,6 +142,25 @@ function editParagraph(nodes, block, index, values) {
     const suffix = suffixWith(paragraph.suffix, fields);
     if (suffix !== paragraph.suffix) apply([{ file: block.file, from: paragraph.sourceTo, to: block.document.lineAt(paragraph.sourceTo).to, insert: suffix }]);
 }
+function editCatalog(nodes, values) {
+    const next = validateCatalog(values), root = nodes.find(node => node.kind === 'Story entry');
+    current(root);
+    const previous = catalog(root.tags.map(tag => tag.key + ': ' + tag.value));
+    const used = new Set(nodes.filter(node => node.file && node.kind !== 'Function').flatMap(node => [node.ownNarration.speaker, ...node.textBlocks.flatMap(block => (block.paragraphs || []).map(p => p.own.speaker))]));
+    if (previous.characters.some(character => used.has(character.name) && !next.characters.some(value => value.name === character.name))) throw new Error('This character is used in the story. Change its assignments before removing it.');
+    const fields = { voice_option: next.voices, character_voice: next.characters.map(value => JSON.stringify([value.name, value.voice])) };
+    const changes = [], additions = [];
+    for (const [key, values] of Object.entries(fields)) {
+        const tags = root.tags.filter(tag => tag.key === key);
+        if (JSON.stringify(tags.map(tag => tag.value)) === JSON.stringify(values)) continue;
+        const text = values.map(value => '# ' + key + ': ' + escape(value) + '\n').join('');
+        if (tags.length) tags.forEach((tag, index) => changes.push({ file: root.file, from: tag.from, to: tag.to, insert: index ? '' : text }));
+        else additions.push(text);
+    }
+    if (additions.some(Boolean)) changes.push({ file: root.file, from: root.bodyFrom, insert: additions.join('') });
+    if (next.characters.some(character => character.voice) && JSON.stringify(previous.characters) !== JSON.stringify(next.characters)) changes.push(...idChanges(nodes, nodes.filter(node => node.file && node.kind !== 'Function')));
+    apply(changes);
+}
 function renderText(block, text) {
     if (!block.rows) return text.split('\n').map(value => value.trim() && block.defaults?.voice ? value + ' # id: ' + uniqueId(block.ids) : value).join('\n');
     let from = 0, oldTo = block.text.length, newTo = text.length;
@@ -159,4 +188,4 @@ function renderText(block, text) {
         return value + suffix;
     }).join('\n');
 }
-module.exports = { appendText, annotateNarration, editDefaults, editParagraph, renderText, draftBlock };
+module.exports = { appendText, annotateNarration, editDefaults, editParagraph, editCatalog, renderText, draftBlock };

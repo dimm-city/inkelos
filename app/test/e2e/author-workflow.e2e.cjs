@@ -6,6 +6,7 @@ const { pathToFileURL } = require('node:url');
 const vm = require('node:vm');
 const { Story } = require('inkjs');
 const { _electron, chromium } = require('playwright-core');
+const { trackSourceEditor } = require('./source-editor-diagnostics.cjs');
 
 const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
 const mainSource = '# title: Inky regression story\nINCLUDE chapter.ink\nVAR coins = 0\nA lantern glows.\n* [Enter]\n  ~ coins = 7\n  -> shop\n';
@@ -160,6 +161,7 @@ describe('packaged and development author workflows', function() {
             await page.waitForFunction(() => document.querySelector('#compile-status').textContent === 'Ready');
         }
         context = await browser.newContext(); web = await context.newPage();
+        await trackSourceEditor(page);
         testStage = 'project ready';
     });
 
@@ -170,7 +172,7 @@ describe('packaged and development author workflows', function() {
                 this.currentTest.title.replace(/[^a-z0-9]+/gi, '-') + '.png'), fullPage: true });
             const details = await page.evaluate(() => {
                 const project = require('./inkProject.js').InkProject.currentProject;
-                return { status: document.querySelector('#author-status')?.textContent,
+                return { sourceEditor: window.sourceEditorDiagnostics && { connected: window.sourceEditorDiagnostics.source?.isConnected, removals: window.sourceEditorDiagnostics.removals }, status: document.querySelector('#author-status')?.textContent,
                     position: require('./editorView.js').EditorView.getCurrentCursorPos(),
                     scroll: document.querySelector('#editor .cm-scroller')?.scrollTop,
                     documentFocused: document.hasFocus(), compileStatus: document.querySelector('#compile-status')?.textContent,
@@ -451,12 +453,13 @@ describe('packaged and development author workflows', function() {
         const pick = async (section, file) => {
             await app.evaluate((_, file) => { global.inkyTestPicker = { canceled: false, filePaths: [file] }; }, file);
             const group = page.getByRole('region', { name: section, exact: true });
-            if (!await group.locator('details').evaluate(element => element.open)) await group.locator('summary').click();
+            if (section !== 'Story background' && !await group.locator('details').evaluate(element => element.open)) await group.locator('summary').click();
             await group.getByRole('button', { name: 'Choose image…', exact: true }).click();
         };
-        await edit('story.ink#');
+        await page.locator('#story-settings').click();
         await pick('Story background', background);
         await page.waitForFunction(() => require('./inkProject').InkProject.currentProject.mainInk.getValue().includes('# background: media/picked-background.png'));
+        await page.getByRole('button', { name: '← Back to editor', exact: true }).click();
         await edit('chapter.ink#shop');
         await pick('Content image', illustration);
         const alt = page.getByRole('textbox', { name: 'Image alternative text', exact: true });
@@ -511,13 +514,31 @@ describe('packaged and development author workflows', function() {
         }
     });
 
-    it('authors multiple paragraph voices in one editor and round-trips source, IDs and undo', async function() {
+    it('manages story voices and characters across files, with source round trips and independent overrides', async function() {
         await setValue('# title: Voice editor\nINCLUDE chapter.ink\nVAR coins = 0\n-> clinic\n=== clinic ===\nA lantern glows.\nDid you bring the supplies?\nThe courier nods.\n-> END\n');
-        await page.getByRole('button', { name: 'Visual', exact: true }).click();
-        const edit = async name => {
+        await show('chapter.ink');
+        await page.locator('#story-settings').click();
+        await page.locator('.manage-voices summary').click();
+        for (const id of ['samantha', 'sadie', 'grete', 'unused']) {
+            await page.getByRole('button', { name: '+ Add voice…', exact: true }).click();
+            await page.getByRole('textbox', { name: 'Voice ID', exact: true }).fill(id);
+            await page.getByRole('button', { name: 'Add voice', exact: true }).click();
+        }
+        await page.getByRole('combobox', { name: 'Default narrator voice', exact: true }).selectOption('samantha');
+        await page.getByRole('button', { name: '+ Add character…', exact: true }).click();
+        await page.getByRole('textbox', { name: 'Character name', exact: true }).fill('Medic');
+        await page.getByRole('button', { name: 'Add character', exact: true }).click();
+        await page.getByRole('combobox', { name: 'Voice for Medic', exact: true }).selectOption('sadie');
+        const main = await page.evaluate(() => require('./inkProject').InkProject.currentProject.mainInk.getValue());
+        assert(main.includes('# voice: samantha')); assert(main.includes('voice_option: unused')); assert(main.includes('"Medic","sadie"'));
+        assert(!(await value()).includes('character_voice'), 'Settings must write the main file, not the active include');
+        await page.getByRole('button', { name: '← Back to editor', exact: true }).click();
+        assert(await page.locator('#editor .cm-content').isVisible());
+        await show('story.ink'); await page.getByRole('button', { name: 'Visual', exact: true }).click();
+        const edit = async () => {
             const back = page.getByRole('button', { name: 'Back to map', exact: true });
             if (await back.isVisible()) await back.click();
-            await page.locator('.svelte-flow__node[data-id="story.ink#' + name + '"]').getByRole('button', { name: /^Edit / }).click();
+            await page.locator('.svelte-flow__node[data-id="story.ink#clinic"]').getByRole('button', { name: /^Edit / }).click();
         };
         const defaults = page.getByRole('region', { name: 'Narration defaults', exact: true });
         const paragraph = page.getByRole('region', { name: 'Paragraph narration', exact: true });
@@ -526,46 +547,46 @@ describe('packaged and development author workflows', function() {
             const view = EditorView.findFromDOM(document.querySelector('.text-content-editor .cm-editor'));
             view.dispatch({ selection: { anchor: view.state.doc.line(number).from }, effects: EditorView.scrollIntoView(view.state.doc.line(number).from) }); view.focus();
         }, number);
-        const field = async (label, text) => { const input = page.getByRole('combobox', { name: label, exact: true }); await input.fill(text); await input.blur(); };
-        await edit(''); await defaults.locator('summary').click(); await field('Default voice', 'samantha');
-        await edit('clinic');
-        await chooseLine(2);
-        await field('Paragraph speaker', 'Medic'); await field('Paragraph voice', 'sadie');
-        await page.locator('.narration-label').getByText('Medic · sadie', { exact: true }).waitFor();
-        assert.equal(await page.locator('.text-content-editor .cm-editor').count(), 1);
+        const voice = paragraph.getByRole('combobox', { name: 'Paragraph voice', exact: true });
+        const character = paragraph.getByRole('combobox', { name: 'Paragraph character', exact: true });
+        await edit(); await chooseLine(2); await character.selectOption('Medic');
+        assert.equal(await voice.inputValue(), ''); assert.match(await paragraph.locator('.narration-hint').textContent(), /Character: Medic.*sadie/);
         const ids = await page.evaluate(() => {
-            const { buildStoryMap } = require('./storyMapModel'), project = require('./inkProject').InkProject.currentProject;
-            return buildStoryMap([project.mainInk, ...project.files.filter(f => f !== project.mainInk)]).nodes.find(n => n.path === 'clinic').textBlocks[0].paragraphs.map(p => p.id);
+            const project = require('./inkProject').InkProject.currentProject;
+            return require('./storyMapModel').buildStoryMap([project.mainInk, ...project.files.filter(f => f !== project.mainInk)]).nodes.find(n => n.path === 'clinic').textBlocks[0].paragraphs.map(p => p.id);
         });
         assert.equal(new Set(ids).size, 3);
-        await chooseLine(3); assert.equal(await paragraph.getByRole('combobox', { name: 'Paragraph voice', exact: true }).inputValue(), 'samantha');
-        await chooseLine(2); await paragraph.getByRole('button', { name: 'Use section defaults', exact: true }).click();
-        assert.equal(await paragraph.getByRole('combobox', { name: 'Paragraph voice', exact: true }).inputValue(), 'samantha');
+        await voice.selectOption('sadie'); await voice.selectOption('');
+        assert.equal(await character.inputValue(), 'Medic', 'Resetting voice must retain the selected character');
         await page.getByRole('textbox', { name: 'Text content', exact: true }).focus(); await page.keyboard.press(modifier + '+z');
-        await page.locator('.narration-label').getByText('Medic · sadie', { exact: true }).waitFor();
-        if (!await defaults.locator('details').evaluate(el => el.open)) await defaults.locator('summary').click();
-        await field('Default voice', 'grete'); await chooseLine(3);
-        assert.equal(await paragraph.getByRole('combobox', { name: 'Paragraph voice', exact: true }).inputValue(), 'grete');
-        await chooseLine(2); assert.equal(await paragraph.getByRole('combobox', { name: 'Paragraph voice', exact: true }).inputValue(), 'sadie');
-        await defaults.getByRole('button', { name: 'Use inherited defaults', exact: true }).click();
+        await page.waitForFunction(() => document.querySelector('.paragraph-controls select[aria-label="Paragraph voice"]').value === 'sadie');
+        await defaults.locator('summary').click(); await defaults.getByRole('combobox', { name: 'Default voice', exact: true }).selectOption('grete');
+        await chooseLine(3); assert.match(await voice.locator('option:checked').textContent(), /grete/);
+        await chooseLine(2); assert.equal(await voice.inputValue(), 'sadie');
+        await defaults.getByRole('combobox', { name: 'Default voice', exact: true }).selectOption('');
         await page.getByRole('button', { name: 'Source', exact: true }).click();
-        const source = await value(); const from = source.indexOf('voice: sadie') + 7;
+        const source = await value(), from = source.indexOf('voice: sadie') + 7;
         assert(from > 6); await page.evaluate(from => {
             const { EditorView } = require('@codemirror/view'), view = EditorView.findFromDOM(document.querySelector('#editor .cm-editor'));
             view.dispatch({ selection: { anchor: from, head: from + 5 }, effects: EditorView.scrollIntoView(from) }); view.focus();
         }, from);
         await page.keyboard.type('grete');
-        await page.getByRole('button', { name: 'Visual', exact: true }).click(); await edit('clinic'); await chooseLine(2);
-        assert.equal(await paragraph.getByRole('combobox', { name: 'Paragraph voice', exact: true }).inputValue(), 'grete');
-        await page.locator('.narration-label').getByText('Medic · grete', { exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Visual', exact: true }).click(); await edit(); await chooseLine(2);
+        assert.equal(await voice.inputValue(), 'grete');
+        await page.locator('#story-settings').click();
+        await page.getByRole('combobox', { name: 'Voice for Medic', exact: true }).selectOption('grete');
+        await page.getByRole('button', { name: '← Back to editor', exact: true }).click();
+        if (!await defaults.locator('details').evaluate(el => el.open)) await defaults.locator('summary').click();
+        await defaults.getByRole('combobox', { name: 'Default character', exact: true }).selectOption('Medic');
+        await chooseLine(1); assert.match(await paragraph.locator('.narration-hint').textContent(), /Character: Medic.*grete/);
+        await chooseLine(2); assert.equal(await voice.inputValue(), 'grete');
         for (const id of ids) assert((await value()).includes('# id: ' + id));
         await save();
         const jsonTarget = path.join(projectDir, 'voices.json');
         await app.evaluate((_, file) => { global.inkyTestPicker = { canceled: false, filePath: file }; }, jsonTarget);
-        await menu('Export to JSON...');
-        await page.waitForFunction(file => require('fs').existsSync(file), jsonTarget);
-        const story = new Story(JSON.parse(await fs.readFile(jsonTarget, 'utf8')));
-        while (story.canContinue) { const text = story.Continue(); if (text.includes('Did you bring')) { assert(story.currentTags.includes('voice: grete')); assert(story.currentTags.includes('speaker: Medic')); } }
+        await menu('Export to JSON...'); await page.waitForFunction(file => require('fs').existsSync(file), jsonTarget);
+        const story = new Story(JSON.parse(await fs.readFile(jsonTarget, 'utf8'))), contract = require(path.join(sourceRoot, 'templates/dimm-city/contract'));
+        while (story.canContinue) { story.Continue(); const line = contract.readLine(story); if (line.text.includes('Did you bring')) { assert.equal(line.voice, 'grete'); assert.equal(line.speaker, 'Medic'); } }
         if (process.env.INKY_TEST_ARTIFACTS) await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'paragraph-voices.png') });
     });
 

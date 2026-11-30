@@ -59,7 +59,7 @@ Browser saves depend on the player, compiled content and file location.
 
 ## Story artwork
 
-In **Visual**, open the story-entry card's properties to set **Story background**.
+Open **Story settings** above Files / Outline to choose the story's cover/background.
 Open a knot, stitch or other content card's properties to set its **Content image**,
 alternative text and visible caption. **Choose image…** copies an external image
 into `media/` beside the main Ink file without overwriting existing files. An image

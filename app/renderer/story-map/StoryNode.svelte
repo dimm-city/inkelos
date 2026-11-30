@@ -14,7 +14,7 @@
 </script>
 <article class:collapsed={data.collapsed} class:functions={data.kind === 'Functions'} class:unresolved={data.kind === 'Unresolved target'} class:virtual={data.virtual}>
     {#if data.kind !== 'Functions'}<Handle type="target" position={Position.Top} isConnectable={data.canTarget} isConnectableStart={false} onclick={event => activate(event, data.activate)} onkeydown={event => key(event, data.activate)} tabindex={data.canTarget ? 0 : -1} aria-label={'Connect to ' + data.title} />{/if}
-    <header class="story-node-header"><div><span>{data.kind === 'Functions' ? 'Code' : data.kind}</span><strong>{data.title}{data.members ? ' (' + data.members.length + ')' : ''}</strong></div>
+    <header class="story-node-header"><div><span>{data.kind === 'Functions' ? 'Code' : data.kind === 'Story entry' ? 'Story start' : data.kind === 'File content' ? 'Opening content' : data.kind}</span><strong>{data.title}{data.members ? ' (' + data.members.length + ')' : ''}</strong></div>
         {#if data.canCollapse}<button class="collapse nodrag nopan" aria-label={(data.collapsed ? 'Expand ' : 'Collapse ') + data.title} aria-expanded={!data.collapsed} title={data.collapsed ? 'Expand card' : 'Collapse card'} onclick={event => activate(event, data.toggle)}>{data.collapsed ? '▸' : '▾'}</button>{/if}
     </header>
     {#if data.kind === 'Functions'}
