@@ -54,7 +54,7 @@ test('story inspector keeps properties, errors and writing usable at narrow/shor
                 await alert.focus(); await page.keyboard.press('ArrowDown');
                 await page.waitForFunction(() => document.querySelector('.map-error').scrollTop > 0);
             }
-            for (const control of await page.locator('.map-inspector input,.map-inspector select,.map-inspector button,.map-inspector summary').all()) {
+            for (const control of await page.locator('.map-inspector input:enabled,.map-inspector select:enabled,.map-inspector button:enabled,.map-inspector summary').all()) {
                 await control.focus();
                 const box = await control.boundingBox();
                 assert(box.x >= -1 && box.x + box.width <= width + 1, 'property control escapes the panel');

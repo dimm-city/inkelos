@@ -7,6 +7,7 @@
     import ConnectionControls from './ConnectionControls.svelte';
     import ContextMenu from './ContextMenu.svelte';
     import ImageProperties from './ImageProperties.svelte';
+    import NarrationControls from './NarrationControls.svelte';
     let { model, api } = $props();
     let nodes = $state.raw([]), edges = $state.raw([]);
     let name = $state(''), creating = $state(false), menu = $state(null);
@@ -90,6 +91,7 @@
                     <dl class="source-details"><dt>File</dt><dd>{$model.selected.filename}</dd><dt>Path</dt><dd>{$model.selected.path || 'Story entry'}</dd></dl>
                 </section>
                 {#if $model.selected.kind !== 'Function'}
+                    <NarrationControls node={$model.selected} {api} />
                     {#if $model.selected.kind === 'Story entry'}<ImageProperties images={$model.selected.images} background {api} />{/if}
                     <ImageProperties images={$model.selected.images} {api} />
                     <section class="property-group connections" aria-label="Connections">
@@ -108,10 +110,11 @@
             <section class="content-section" aria-label="Text editor">
                 <div class="content-heading">
                     <h3>Text content</h3>
-                    {#if $model.selected.textBlocks.length > 1}<label class="block-picker">Paragraph<select aria-label="Text block" value={$model.text.from} onchange={event => api.selectText(Number(event.currentTarget.value))}>
+                    {#if $model.selected.textBlocks.length > 1}<label class="block-picker">Content block<select aria-label="Text block" value={$model.text.from} onchange={event => api.selectText(Number(event.currentTarget.value))}>
                         {#each $model.selected.textBlocks as block, index (block.from)}<option value={block.from}>{index + 1}: {block.text.slice(0, 45)}</option>{/each}
                     </select></label>{/if}
                 </div>
+                {#if $model.selected?.kind !== 'Function'}<NarrationControls node={$model.selected} block={$model.text} caret={$model.caret || 0} {api} />{/if}
                 {#key $model.textKey}<TextContentEditor block={$model.text} {api} />{/key}
             </section>
         {/if}
@@ -139,7 +142,7 @@
     .back-to-map { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; }
     .back-to-map span { font-size: 16px; line-height: 1; }
     .inspector-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
-    .inspector-properties { flex: 0 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 20px 28px; padding: 20px; }
+    .inspector-properties { flex: 0 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 20px 28px; padding: 20px; }
     .property-group { min-width: 0; display: flex; flex-direction: column; align-self: start; gap: 12px; }
     .group-heading { display: flex; min-height: 32px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
     .property-group > h3 { display: flex; min-height: 32px; align-items: center; }
@@ -150,7 +153,7 @@
     .source-details dt, .source-details dd { margin: 0; overflow-wrap: anywhere; }
     .source-details dd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
     .map-error { flex: 0 0 auto; box-sizing: border-box; max-height: 25%; overflow: auto; margin: 0; padding: 10px 12px; border-left: 3px solid var(--ui-error); color: var(--ui-error); background: var(--ui-surface); overflow-wrap: anywhere; }
-    .content-section { flex: 1 0 180px; min-height: 180px; display: flex; flex-direction: column; margin: 0 20px 20px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); overflow: hidden; }
+    .content-section { flex: 1 0 360px; min-height: 360px; display: flex; flex-direction: column; margin: 0 20px 20px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); overflow: hidden; }
     .content-section:focus-within { border-color: var(--ui-focus); box-shadow: 0 0 0 1px var(--ui-focus); }
     .content-heading { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--ui-border); }
     .block-picker { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--ui-muted); font-size: 11px; }
@@ -160,7 +163,7 @@
     @container (max-width: 380px) {
         .inspector-header { padding: 12px; gap: 10px; align-items: start; }
         .inspector-properties { padding: 16px 12px; gap: 16px; }
-        .content-section { margin: 0 12px 12px; }
+        .content-section { margin: 0 12px 12px; min-height: 440px; flex-basis: 440px; }
         .back-to-map { padding: 6px; font-size: 11px; }
         .content-heading { padding: 10px 12px; }
     }

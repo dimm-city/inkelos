@@ -14,7 +14,7 @@ expanded into individual diagram edges.
 - Click a card to select it. Use its **Edit** action to open its properties form. The form shows its name, type, path,
   parameters and file. CodeMirror edits only the selected prose block under
   **Text content**. The inspector groups section details and connections above
-  a full-height writing surface. Use the paragraph selector when prose is separated by choices
+  a full-height writing surface. Use the content-block selector when prose is separated by choices
   or other structure. Declarations, choices, diverts, tags and comments stay in
   Source or their appropriate property forms.
 - Rename a simple knot or stitch with **Name**. Same-file static references update
@@ -67,6 +67,56 @@ expanded into individual diagram edges.
 
 Ink content is edited as Ink. Markdown formatting depends on the chosen player;
 the map does not convert Ink into Markdown or rich text.
+
+## Narration metadata
+
+Open the story-entry card and expand **Story narration** to choose its default
+speaker and voice ID. A knot or stitch has **Narration defaults** for an optional
+override; clearing those fields uses its parent section or story defaults.
+
+Click a spoken paragraph in **Text content**. The narration row follows the caret:
+choose its **Speaker** and **Voice ID** without leaving the writing surface.
+The lists suggest values already used in this project, and accept any provider
+voice ID. An inherited voice is identified below the controls. **Use section
+defaults** removes just that paragraph's overrides. Explicit overrides get a
+small gutter label; the full label is available in its tooltip.
+
+Each logical prose line is a narration unit. Screen wrapping does not create
+another unit; Enter creates another spoken paragraph in the same section.
+Inline tags stay out of the writing surface and do not split it into separate
+editors. Choices and other Ink structure still separate content blocks.
+
+Assignments are normal Ink tags, stored in the source rather than settings:
+
+```ink
+# voice: samantha
+-> clinic
+
+=== clinic ===
+The room is quiet. # id: line_a734b142bc33
+Did you bring the supplies? # speaker: Medic # voice: sadie # id: line_275da57064cf
+The courier nods. # id: line_ebc9833a9e61
+-> END
+```
+
+The controls resolve paragraph override → stitch default → knot default → story
+default. An override never carries into the next paragraph or sibling section.
+These are application metadata conventions; Ink itself does not supply voice
+inheritance. A narration generator must resolve those scopes when choosing clips.
+Speech generation remains a separate tool; these authoring controls do not call
+a service or synthesize audio automatically. Older cast-based generators need
+voice-tag support or an adapter to use these assignments.
+
+Setting narration defaults adds missing stable IDs to affected prose, including
+loaded includes for a story default. Existing IDs are retained. Text edits keep
+the IDs, splits get a new ID, and merging paragraphs keeps the first ID. Changes
+share each file's normal source undo history. Source edits update the controls
+when returning to Visual; no second narration configuration is created.
+
+Changing text, speaker or voice requires the associated audio to be regenerated
+and validated by the narration tool before publishing. Stable IDs identify
+lines; they do not make an old recording match revised content. Dynamic text or
+tags still require runtime validation by that tool.
 
 ## Layout and settings
 

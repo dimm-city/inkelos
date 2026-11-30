@@ -1,5 +1,6 @@
 const Settings = require('../projectSettings');
 const { buildStoryMap, retargetConnection, addConnection, connectChoice, addKnot, updateTextContent, renameSection, updateImageProperties } = require('./storyMapModel');
+const { editDefaults, editParagraph } = require('./inkNarration');
 
 function createStoryMapView({ document, getProject, editor, navigate }) {
     const root = document.querySelector('#story-map-workspace'), source = document.querySelector('#editor');
@@ -9,6 +10,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
     let component, project, model = { nodes: [], connections: [] }, positions = {}, selectedId = null;
     let selectedConnection = null, pending = null, error = null, timer, open = false, editing = false, activeText = null, textKey = null;
     let dragRoute, view = Settings.storyMapView({});
+    let caret = 0;
 
     const files = () => project ? [project.mainInk, ...project.files.filter(file => file !== project.mainInk)] : [];
     const canTarget = node => ['Knot', 'Stitch', 'Ending'].includes(node?.kind);
@@ -66,7 +68,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
             style: ['dynamic', 'unresolved'].includes(connection.resolution) ? 'stroke-dasharray: 5 4' : undefined,
             selected: selectedConnection?.id === connection.id, data: { connection, inspect: api.inspect } }));
         const selected = model.nodes.find(node => node.id === selectedId);
-        component.update({ nodes, edges, documents: files().map(file => file.document.state.doc), selected: selected && { ...selected, filename: selected.file?.relativePath(), connections: model.connections.filter(edge => edge.source === selected.id) }, connection: selectedConnection, pending, error, editing, text: activeText, textKey });
+        component.update({ nodes, edges, documents: files().map(file => file.document.state.doc), selected: selected && { ...selected, filename: selected.file?.relativePath(), connections: model.connections.filter(edge => edge.source === selected.id) }, connection: selectedConnection, pending, error, editing, text: activeText, textKey, caret });
     }
     function refresh() {
         clearTimeout(timer);
@@ -103,8 +105,13 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         if (!node?.file) return;
         selectedId = id; selectedConnection = null; pending = null; error = null; editing = edit;
         activeText = edit ? node.textBlocks[0] : null;
+        caret = 0;
         if (activeText) textKey = node.id + ':' + activeText.from;
         navigate(node.file, node.row + 1); render();
+        if (edit && activeText?.text.trim()) requestAnimationFrame(() => {
+            const writing = root.querySelector('.text-content-editor');
+            writing?.scrollIntoView({ block: 'nearest' }); writing?.querySelector('.cm-content')?.focus();
+        });
     }
     function focusNode() {
         requestAnimationFrame(() => {
@@ -191,7 +198,14 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         },
         selectText(from) {
             activeText = model.nodes.find(node => node.id === selectedId).textBlocks.find(block => block.from === from);
-            textKey = selectedId + ':' + from; render();
+            caret = 0; textKey = selectedId + ':' + from; render();
+        },
+        textCaret(position) { if (caret !== position) { caret = position; render(); } },
+        narrationDefaults(values) {
+            return attempt(() => editDefaults(model.nodes, model.nodes.find(node => node.id === selectedId), values));
+        },
+        paragraphNarration(block, index, values) {
+            return attempt(() => editParagraph(model.nodes, block, index, values));
         },
         editText(block, value) {
             let updated;

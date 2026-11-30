@@ -1,6 +1,8 @@
 const { identifier } = require('./inkIdentifiers');
 const { isolateHistory } = require('@codemirror/commands');
 const { validateImagePath } = require('../storyImages');
+const { leadingTags } = require('./inkSourceTags');
+const { annotateNarration, renderText, appendText, draftBlock } = require('./inkNarration');
 const nodeId = (file, path) => encodeURIComponent(file.relativePath()) + '#' + encodeURIComponent(path);
 
 // A source projection, not another Ink parser. Reuse the same tokenizer and
@@ -46,7 +48,8 @@ function buildStoryMap(files) {
         }
         for (const flow of flows) {
             flow.textBlocks = []; flow.choices = []; flow.document = doc;
-            flow.images = Object.fromEntries(leadingTags(flow, rows).filter(tag => ['background', 'image', 'alt', 'scene_description'].includes(tag.key)).map(tag => [tag.key, tag.value]));
+            flow.tags = leadingTags(flow, rows);
+            flow.images = Object.fromEntries(flow.tags.filter(tag => ['background', 'image', 'alt', 'scene_description'].includes(tag.key)).map(tag => [tag.key, tag.value]));
         }
         // Choices are ports within their owning knot/stitch, not separate graph nodes.
         // The existing tokenizer supplies weave markers; indentation has no semantic role.
@@ -90,11 +93,9 @@ function buildStoryMap(files) {
             const flow = flows.findLast(flow => flow.from <= line.from);
             const stop = rowTokens.find(token => /^(divert\.|tag|punctuation\.definition\.comment)/.test(token.type));
             const from = line.from + line.text.search(/\S/);
-            const to = line.from + line.text.slice(0, stop ? stop.start : line.text.length).trimEnd().length;
+            const to = stop ? line.from + stop.start - (/[ \t]/.test(line.text[stop.start - 1] || '') ? 1 : 0) : line.to;
             if (to <= from) continue;
-            const last = flow.textBlocks.at(-1);
-            if (last && !doc.sliceString(last.to, from).trim()) { last.to = to; last.text = doc.sliceString(last.from, to); }
-            else flow.textBlocks.push({ file, document: doc, from, to, text: doc.sliceString(from, to) });
+            appendText(flow, { file, document: doc, from, to, line });
         }
         for (const flow of flows) if (!flow.textBlocks.length) flow.textBlocks.push({ file, document: doc, from: flow.bodyFrom, to: flow.bodyFrom, text: '', insertBeforeStructure: true });
         for (let i = 0; i < tokens.length; i++) {
@@ -135,6 +136,7 @@ function buildStoryMap(files) {
                 statement: line.text.trim(), resolvedPath: resolved.length === 1 ? resolved[0].symbol.path : null, scope: scope?.path || '' });
         }
     }
+    annotateNarration(nodes);
     return { nodes: nodes.filter(node => node.kind !== 'File content' || node.excerpt || connections.some(edge => edge.source === node.id)), connections };
 }
 
@@ -219,10 +221,14 @@ function updateTextContent(files, block, text) {
         }
     }
     if (text === block.text) return block;
+    const content = renderText(block, text);
     const suffix = block.insertBeforeStructure && text ? '\n' : '';
     const prefix = block.insertBeforeStructure && block.from > 0 && block.document.sliceString(block.from - 1, block.from) !== '\n' ? '\n' : '';
-    block.file.document.dispatch({ changes: { from: block.from, to: block.to, insert: prefix + text + suffix } });
-    return { ...block, document: block.file.document.state.doc, from: block.from + prefix.length, to: block.from + prefix.length + text.length, text, insertBeforeStructure: false };
+    const edits = [{ from: block.from, to: block.to, insert: prefix + content + suffix }];
+    if (block.externalIdTag) edits.push({ from: block.externalIdTag.from, to: block.externalIdTag.to, insert: '' });
+    const start = block.from - (block.externalIdTag ? block.externalIdTag.to - block.externalIdTag.from : 0);
+    block.file.document.dispatch({ changes: edits });
+    return draftBlock(block, text, content, start + prefix.length);
 }
 
 function renameSection(files, node, name) {
@@ -241,38 +247,6 @@ function renameSection(files, node, name) {
     for (const edge of references) changes.push({ from: edge.from, to: edge.to, insert: nextPath + edge.resolvedPath.slice(node.path.length) });
     node.file.document.dispatch({ changes, annotations: isolateHistory.of('full') });
     return nodeId(node.file, nextPath);
-}
-
-function leadingTags(node, rows) {
-    const doc = node.document, tags = [];
-    if (!rows) {
-        rows = new Map();
-        for (const token of node.file.inkMode.tokens(doc.toString())) {
-            if (!rows.has(token.row)) rows.set(token.row, []);
-            rows.get(token.row).push(token);
-        }
-    }
-    for (let row = doc.lineAt(node.bodyFrom).number; row <= doc.lines; row++) {
-        const line = doc.line(row);
-        if (line.from >= node.to) break;
-        const current = (rows.get(row - 1) || []).filter(token => token.value.trim());
-        if (!current.length || current.every(token => token.type.includes('comment'))) continue;
-        if (current[0].type !== 'tag' || line.text.slice(0, current[0].start).trim()) break;
-        const starts = []; let end = line.text.length;
-        for (let i = current[0].start; i < line.text.length; i++) {
-            if (line.text[i] === '\\') { i++; continue; }
-            if (line.text.slice(i, i + 2) === '//') { end = i; break; }
-            if (line.text[i] === '#') starts.push(i);
-        }
-        for (let i = 0; i < starts.length; i++) {
-            const stop = starts[i + 1] ?? end;
-            const match = line.text.slice(starts[i], stop).match(/^#\s*(\w+)\s*:\s*(.*)$/);
-            const wholeLine = starts.length === 1 && end === line.text.length;
-            if (match) tags.push({ key: match[1].toLowerCase(), value: match[2].trim().replace(/\\([\\#{}\[\]\/])/g, '$1'),
-                from: wholeLine ? line.from : line.from + starts[i], to: wholeLine ? Math.min(line.to + 1, doc.length) : line.from + stop });
-        }
-    }
-    return tags;
 }
 
 function updateImageProperties(files, node, values) {

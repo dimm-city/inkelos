@@ -50,6 +50,11 @@ Use the existing plain JavaScript modules; a framework migration is not required
 - `storyImages.js` defines literal image-tag paths; its host module imports chosen
   files and copies referenced artwork during export. Image choices remain in Ink
   source, not project settings; templates own their visual presentation.
+- `inkNarration.js` projects prose with source ranges and resolves narration
+  defaults for the visual editor. Tags and stable IDs remain in Ink. Its temporary
+  text draft preserves typing whitespace and paragraph identity while metadata
+  stays hidden; source edits still go through the owning `InkDocument`.
+  `inkSourceTags.js` shares leading-tag ranges between image and narration forms.
 
 This is an incremental boundary, not complete renderer isolation. Legacy renderer
 modules still use Node and Electron. Move a capability behind a narrow host API
