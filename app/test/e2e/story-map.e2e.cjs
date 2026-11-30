@@ -31,6 +31,7 @@ describe('Svelte Story Map in the real app', function() {
                 setImmediate(() => item.click());
             }, filename);
             page = await opened; page.on('pageerror', error => errors.push(error.message)); page.setDefaultTimeout(8000);
+            await page.locator('#editor .cm-content').waitFor({ state: 'attached' });
             await page.waitForFunction(() => require('./inkProject').InkProject.currentProject?.ready && require('./inkProject').InkProject.currentProject.files.length === 2);
             await (await app.browserWindow(initial)).evaluate(window => window.hide());
             const size = await (await app.browserWindow(page)).evaluate(window => { window.setSize(1500, 950); window.focus(); return window.getContentSize(); });

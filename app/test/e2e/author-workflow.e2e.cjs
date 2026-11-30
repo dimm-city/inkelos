@@ -6,7 +6,6 @@ const { pathToFileURL } = require('node:url');
 const vm = require('node:vm');
 const { Story } = require('inkjs');
 const { _electron, chromium } = require('playwright-core');
-const { trackSourceLifecycle } = require('./source-lifecycle.cjs');
 
 const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
 const mainSource = '# title: Inky regression story\nINCLUDE chapter.ink\nVAR coins = 0\nA lantern glows.\n* [Enter]\n  ~ coins = 7\n  -> shop\n';
@@ -150,6 +149,8 @@ describe('packaged and development author workflows', function() {
         }, path.join(projectDir, 'story.ink'));
         page = await opened;
         page.setDefaultTimeout(10000);
+        // Renderer imports construct views; do not initialize them before the HTML parser.
+        await page.locator('#editor .cm-content').waitFor({ state: 'attached' });
         await page.waitForFunction(filename => {
             const project = require('./inkProject.js').InkProject.currentProject;
             return project?.ready && project.mainInk.absolutePath() === filename && project.files.length === 2 &&
@@ -161,7 +162,6 @@ describe('packaged and development author workflows', function() {
             await page.waitForFunction(() => document.querySelector('#compile-status').textContent === 'Ready');
         }
         context = await browser.newContext(); web = await context.newPage();
-        await trackSourceLifecycle(page);
         testStage = 'project ready';
     });
 
@@ -172,7 +172,7 @@ describe('packaged and development author workflows', function() {
                 this.currentTest.title.replace(/[^a-z0-9]+/gi, '-') + '.png'), fullPage: true });
             const details = await page.evaluate(() => {
                 const project = require('./inkProject.js').InkProject.currentProject;
-                return { sourceLifecycle: window.sourceLifecycle, sourceEditorDOM: document.querySelector('#editor')?.outerHTML?.slice(0, 1000), status: document.querySelector('#author-status')?.textContent,
+                return { sourceEditorDOM: document.querySelector('#editor')?.outerHTML?.slice(0, 1000), status: document.querySelector('#author-status')?.textContent,
                     position: require('./editorView.js').EditorView.getCurrentCursorPos(),
                     scroll: document.querySelector('#editor .cm-scroller')?.scrollTop,
                     documentFocused: document.hasFocus(), compileStatus: document.querySelector('#compile-status')?.textContent,

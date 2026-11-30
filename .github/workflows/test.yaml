@@ -10,31 +10,6 @@ permissions:
   contents: read
 
 jobs:
-  editor-lifecycle-diagnostic:
-    runs-on: macos-26-intel
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          lfs: true
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - run: npm ci --no-audit --no-fund
-      - run: node node_modules/electron/install.js
-      - run: node test/e2e/editor-lifecycle-diagnostic.cjs
-        env:
-          INKY_TEST_ARTIFACTS: ${{ github.workspace }}/.scratch/editor-lifecycle
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: mac-editor-lifecycle
-          path: .scratch/editor-lifecycle
   test:
     runs-on: ${{ matrix.os }}
     strategy:

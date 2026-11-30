@@ -12,7 +12,7 @@ async function launch() {
         args: [...(process.env.INKY_EXECUTABLE ? [] : [path.join(sourceRoot, 'app/main-process/main.js')]),
             ...(process.platform === 'linux' ? ['--ozone-platform=x11'] : []), '--disable-gpu', '--user-data-dir=' + profile],
         cwd: sourceRoot, env, chromiumSandbox: true });
-    const page = await app.firstWindow(); await page.waitForFunction(() => !!require('./inkProject.js').InkProject.currentProject?.recovery);
+    const page = await app.firstWindow(); await page.locator('#editor .cm-content').waitFor({ state: 'attached' }); await page.waitForFunction(() => !!require('./inkProject.js').InkProject.currentProject?.recovery);
     await app.evaluate(({ dialog }) => { dialog.showSaveDialog = async () => ({ canceled: true }); dialog.showMessageBox = async () => ({ response: 1 }); });
     return page;
 }
@@ -24,6 +24,7 @@ async function open(filename) {
         setImmediate(() => item.click());
     }, filename);
     const page = await opened; page.setDefaultTimeout(10000);
+    await page.locator('#editor .cm-content').waitFor({ state: 'attached' });
     const expectedFiles = (await fs.readFile(filename, 'utf8')).includes('INCLUDE ') ? 2 : 1;
     await page.waitForFunction(({ expectedFiles, filename }) => {
         const project = require('./inkProject.js').InkProject.currentProject;
