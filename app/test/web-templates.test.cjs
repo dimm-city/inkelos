@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const { validateDirectory, listDirectories, copyDirectory, importDirectory } = require('../webTemplates.js');
+const { validateDirectory, listDirectories, copyDirectory, importDirectory, installBundledTemplates } = require('../webTemplates.js');
 
 const roots = [];
 afterEach(async () => {
@@ -14,6 +14,38 @@ async function fixture() {
     roots.push(root);
     return root;
 }
+
+test('bundled templates populate the global library once and preserve user edits', async () => {
+    const root = await fixture(), bundled = path.join(root, 'bundled'), library = path.join(root, 'library');
+    for (const name of ['classic', 'Example']) {
+        await fs.mkdir(path.join(bundled, name), { recursive: true });
+        await fs.writeFile(path.join(bundled, name, 'index.html'), '<title>' + name + '</title>');
+    }
+    await fs.writeFile(path.join(bundled, 'Example/player.js'), 'original player');
+    await fs.writeFile(path.join(bundled, 'README.md'), 'catalog');
+    await Promise.all([installBundledTemplates(bundled, library), installBundledTemplates(bundled, library)]);
+    assert.deepEqual(await fs.readdir(library), ['Example']);
+    assert.equal(await fs.readFile(path.join(library, 'Example/player.js'), 'utf8'), 'original player');
+    await fs.writeFile(path.join(library, 'Example/player.js'), 'author customization');
+    await fs.writeFile(path.join(bundled, 'Example/player.js'), 'new bundled player');
+    await installBundledTemplates(bundled, library);
+    assert.equal(await fs.readFile(path.join(library, 'Example/player.js'), 'utf8'), 'author customization');
+    assert.deepEqual(await fs.readdir(library), ['Example'], 'Do not create numbered copies on another launch');
+});
+
+test('bundled installation preserves existing library entries and rejects generated story files', async () => {
+    const root = await fixture(), bundled = path.join(root, 'bundled'), library = path.join(root, 'library');
+    await fs.mkdir(path.join(bundled, 'Example'), { recursive: true });
+    await fs.writeFile(path.join(bundled, 'Example/index.html'), '<title>Example</title>');
+    await fs.mkdir(library);
+    await fs.writeFile(path.join(library, 'Example'), 'an existing entry');
+    await installBundledTemplates(bundled, library);
+    assert.equal(await fs.readFile(path.join(library, 'Example'), 'utf8'), 'an existing entry');
+    await fs.unlink(path.join(library, 'Example'));
+    await fs.mkdir(path.join(bundled, 'Example/story.js'));
+    await assert.rejects(installBundledTemplates(bundled, library), /generated file/);
+    assert.deepEqual(await fs.readdir(library), []);
+});
 
 test('discovers installed template folders and reports unreadable library paths', async function() {
     const root = await fixture();

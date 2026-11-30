@@ -94,7 +94,7 @@ async function copyDirectory(source, destination, generatedFiles = []) {
 }
 
 // Publish index.html last so an incomplete import never appears in the library.
-async function importDirectory(source, library) {
+async function importDirectory(source, library, { skipExisting = false } = {}) {
     const name = path.basename(path.resolve(source));
     source = await validateDirectory(source);
     await fs.promises.mkdir(library, { recursive: true });
@@ -106,6 +106,7 @@ async function importDirectory(source, library) {
             break;
         } catch(error) {
             if( error.code != 'EEXIST' ) throw error;
+            if( skipExisting ) return destination;
         }
     }
     try {
@@ -118,4 +119,12 @@ async function importDirectory(source, library) {
     }
 }
 
-module.exports = { validateDirectory, listDirectories, copyDirectory, importDirectory, rejectDestinationSymlink, contains };
+async function installBundledTemplates(source, library) {
+    for( const directory of listDirectories(source) ) {
+        if( path.basename(directory) !== 'classic' ) {
+            await importDirectory(directory, library, { skipExisting: true });
+        }
+    }
+}
+
+module.exports = { validateDirectory, listDirectories, copyDirectory, importDirectory, installBundledTemplates, rejectDestinationSymlink, contains };

@@ -1,7 +1,7 @@
 const { it: test } = require('mocha');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-function fixture() {
+function fixture(installTemplates = async () => {}) {
     const { createWebActions } = require('../main-process/webActions.js');
     const messages = [], errors = [], exports = [];
     const contents = { mainFrame: {} };
@@ -15,13 +15,40 @@ function fixture() {
         templatesDirectory: () => '/library' };
     const actions = createWebActions({ windows, app: { getPath: key => '/' + key },
         dialog: { showErrorBox: (...args) => errors.push(args) }, refreshMenus: () => refreshes++,
-        exists: value => value === '/downloads', translate: value => value });
+        exists: value => value === '/downloads', translate: value => value, installTemplates });
     return { actions, win, windows, contents, messages, errors, exports,
         refreshes: () => refreshes, event: { sender: contents, senderFrame: contents.mainFrame } };
 }
-test('native template action preserves the library, selection and downloads chooser defaults', () => {
-    const f = fixture(); f.actions.chooseWebTemplate();
+test('native template action preserves the library, selection and downloads chooser defaults', async () => {
+    const f = fixture(); await f.actions.chooseWebTemplate();
     assert.deepEqual(f.messages, [['choose-web-template', { library: '/library', selected: '/library/My template', sourceDirectory: '/downloads' }]]);
+});
+test('the chooser waits for one shared bundled installation across project windows', async () => {
+    let finish, installs = 0;
+    const f = fixture(library => { assert.equal(library, '/library'); installs++; return new Promise(resolve => { finish = resolve; }); });
+    const first = f.actions.chooseWebTemplate(), second = f.actions.chooseWebTemplate();
+    assert.deepEqual(f.messages, []);
+    finish(); await Promise.all([first, second]);
+    assert.equal(installs, 1); assert.equal(f.messages.length, 2);
+    await f.actions.chooseWebTemplate();
+    assert.equal(installs, 1);
+});
+test('a bundled installation failure keeps the chooser usable and can retry', async () => {
+    let installs = 0;
+    const f = fixture(async () => { if (++installs === 1) throw new Error('Library is read only'); });
+    await f.actions.chooseWebTemplate();
+    assert.match(f.errors[0][0], /bundled.*templates/i);
+    assert.equal(f.messages.length, 1, 'Classic and external templates must remain available');
+    await f.actions.chooseWebTemplate();
+    assert.equal(installs, 2); assert.equal(f.messages.length, 2);
+});
+test('a project closed during template installation does not receive a chooser request', async () => {
+    let finish;
+    const f = fixture(() => new Promise(resolve => { finish = resolve; }));
+    const choosing = f.actions.chooseWebTemplate();
+    f.win.browserWindow.isDestroyed = () => true;
+    finish(); await choosing;
+    assert.deepEqual(f.messages, []);
 });
 test('renderer actions target their own project window even when another window is focused', async () => {
     const f = fixture(); f.windows.focused = () => { throw new Error('must not use focus'); };

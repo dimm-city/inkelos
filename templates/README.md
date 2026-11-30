@@ -5,12 +5,22 @@ Templates are standalone directories, separate from Inky's core application.
 | Template | Description |
 | --- | --- |
 | [Classic](classic/) | Inky's original web player, selected by default. |
+| [Dimm City](dimm-city/) | Illustrated player with System, Paper and Neon appearances, save/load, rewind and transcript. |
 
 ## Download and use
 
 Classic is built into Inky; no download is needed. Other authors can distribute
 templates as ZIP files. Extract the ZIP and locate the folder containing
 `index.html` and the template's assets.
+
+Dimm City is included with Inkelos and automatically copied into your global
+template library the first time you open the chooser. Copies are editable and
+shared by all projects. Existing folders are preserved, so app updates do not
+overwrite your customizations. Classic remains the default until you select a
+different template. Removing a bundled copy restores it when you next restart
+Inkelos and open the chooser. The bundled Dimm City player comes from the Dimm City Ink
+skill and includes its cover art, local fonts and notices; ordinary text-only
+stories do not need the skill's CLI or a speech service.
 
 1. Open **File → Web templates…**. Choose Classic, an imported template, or
    **Use external folder…** to reference a template in any accessible location.

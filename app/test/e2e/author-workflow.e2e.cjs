@@ -383,6 +383,54 @@ describe('packaged and development author workflows', function() {
         await page.locator('.button.rewind').click(); await paintedText(page, 'A lantern glows.');
     });
 
+    it('offers the bundled Dimm City template in the global library and exports its playable preview', async function() {
+        await save();
+        await webAction('.web-template', null, 'web-template');
+        const chooser = page.locator('#web-template-chooser');
+        await chooser.waitFor({ state: 'visible' });
+        assert.equal(await chooser.locator('select').inputValue(), '', 'Classic stays the default');
+        const template = await chooser.locator('option').filter({ hasText: 'dimm-city — Library' }).getAttribute('value');
+        assert.ok(template, 'Bundled template is installed without an import');
+        for (const asset of ['index.html', 'player.js', 'cover.png', 'fonts/lixdu.woff', 'fonts/lixdu-LICENSE.txt']) {
+            assert.deepEqual(await fs.readFile(path.join(template, asset)),
+                await fs.readFile(path.join(sourceRoot, 'templates/dimm-city', asset)), asset);
+        }
+        await chooser.locator('select').selectOption(template);
+        await chooser.getByRole('button', { name: 'Use template', exact: true }).click();
+        await chooser.waitFor({ state: 'hidden' });
+        assert.equal(JSON.parse(await fs.readFile(path.join(projectDir, 'story.settings.json'), 'utf8')).webExport.template, template);
+        await page.getByRole('button', { name: 'Preview', exact: true }).click();
+        const preview = page.frameLocator('iframe[title="Web game preview"]');
+        await preview.getByRole('button', { name: 'Begin story', exact: true }).click();
+        await preview.getByText('A lantern glows.', { exact: true }).waitFor();
+        await preview.getByRole('button', { name: 'Continue', exact: true }).click();
+        await preview.getByRole('button', { name: 'Enter', exact: true }).click();
+        await preview.getByText('Coins: 7.', { exact: true }).waitFor();
+        await show('chapter.ink'); await setValue(longChapter.replace('Coins:', 'Balance:')); await save();
+        await preview.getByText('Balance: 7.', { exact: true }).waitFor();
+        const output = path.join(projectDir, 'web'); await fs.mkdir(output);
+        await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, output);
+        await webAction('.web-export', 'Export for web...');
+        await page.waitForFunction(directory => require('fs').existsSync(directory + '/index.html'), output);
+        await web.goto(pathToFileURL(path.join(output, 'index.html')).href);
+        await web.getByRole('button', { name: 'Begin story', exact: true }).click();
+        await web.getByText('A lantern glows.', { exact: true }).waitFor();
+        assert.equal(await web.locator('#sound-toggle').isVisible(), false);
+        assert.equal(await web.locator('#appearance').inputValue(), 'system');
+        await web.locator('#appearance').selectOption('dark');
+        assert.equal(await web.locator('html').getAttribute('data-appearance'), 'dark');
+        await web.locator('#appearance').selectOption('light');
+        await web.getByRole('button', { name: 'Continue', exact: true }).click();
+        await web.getByRole('button', { name: 'Enter', exact: true }).click();
+        await web.getByText('Balance: 7.', { exact: true }).waitFor();
+        await web.getByRole('button', { name: 'Continue', exact: true }).click();
+        await web.getByRole('button', { name: 'Leave', exact: true }).click();
+        await web.locator('#ending-panel').waitFor({ state: 'visible' });
+        for (const asset of ['cover.png', 'fonts/tomorrow-400.ttf', 'inkjs-LICENSE.md']) {
+            assert.deepEqual(await fs.readFile(path.join(output, asset)), await fs.readFile(path.join(template, asset)), asset);
+        }
+    });
+
     it('imports a template, exports a playable game and hot updates preserve the game and browser tab', async function() {
         const template = path.join(projectDir, 'Imported Classic');
         await fs.cp(path.join(sourceRoot, 'templates/classic'), template, { recursive: true });

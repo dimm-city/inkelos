@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Dimm City story</title>
+  <script src="appearance.js"></script>
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="custom.css">
+</head>
+<body data-phase="intro">
+<a class="skip" href="#stage">Skip to story</a>
+<div class="world" aria-hidden="true"><div class="world-art"></div><div class="world-shade"></div><div class="world-grain"></div></div>
+<div class="shell">
+  <header class="masthead">
+    <a class="brand" href="https://dimm.city/">DIMM CITY<span class="brand-sub">Creaturepunk · Street fiction</span></a>
+    <div class="header-actions">
+      <nav class="header-links" aria-label="Site"><a href="https://dimm.city/">DIMM.CITY</a></nav>
+      <div class="controls" role="group" aria-label="Story controls">
+        <label class="appearance-control" for="appearance"><span>Appearance</span>
+          <select id="appearance" aria-describedby="appearance-status">
+            <option value="system">System</option>
+            <option value="light">Light — Paper</option>
+            <option value="dark">Dark — Neon</option>
+          </select>
+        </label>
+        <button id="sound-toggle" type="button" aria-pressed="true" hidden>Sound on</button>
+        <button id="rewind" type="button" disabled>Rewind</button>
+        <button id="save" type="button" disabled>Save</button>
+        <button id="load" type="button" disabled>Load</button>
+        <button id="restart" type="button" disabled>Restart</button>
+      </div>
+    </div>
+  </header>
+  <main id="stage" class="stage" tabindex="-1">
+    <section id="intro" class="hero" aria-labelledby="title">
+      <p class="eyebrow">A Creaturepunk interactive story</p>
+      <h1 id="title">Dimm City story</h1>
+      <p id="subtitle" class="intro-copy">A choice that leaves a mark.</p>
+      <p id="description" class="intro-detail">An original interactive story from Dimm City.</p>
+      <p id="cover-description" class="cover-description" hidden></p>
+      <button id="begin" class="primary-button" type="button" disabled>Begin story</button>
+      <p class="reading-note">Read at your own pace. Your choices shape the story.</p>
+    </section>
+    <section id="reader" class="reader" hidden aria-label="Interactive story">
+      <div class="scene-heading"><p id="scene" class="scene">The city is listening</p></div>
+      <figure id="scene-figure" class="scene-figure" hidden><img id="scene-image" alt=""><figcaption id="scene-description"></figcaption></figure>
+      <p id="scene-caption" class="scene-caption" hidden></p>
+      <article id="story-card" class="story-card" aria-labelledby="speaker" hidden>
+        <div class="speaker-row"><h2 id="speaker">Narrator</h2><span id="speaker-caption" class="speaker-caption" hidden></span></div>
+        <div id="passages" class="passages" aria-live="polite" aria-atomic="true"></div>
+        <div id="voice-controls" class="voice-controls" hidden>
+          <div class="voice-state"><span id="voice-status" role="status">Voice ready</span><span id="voice-time"></span></div>
+          <progress id="voice-progress" value="0" max="1" aria-label="Narration progress"></progress>
+          <button id="voice-play" class="quiet-button" type="button">Play narration</button>
+        </div>
+        <div class="line-actions"><span class="line-label">Read at your own pace.</span><button id="continue" class="primary-button" type="button">Continue</button></div>
+      </article>
+      <section id="decision-panel" class="decision-panel" aria-labelledby="decision-title" hidden>
+        <p id="decision-context" class="decision-context">The next move is yours.</p><h2 id="decision-title">What do you do?</h2>
+        <div id="choices" class="choices" role="group" aria-label="Choose what happens next"></div>
+        <p class="choice-note">Your words have weight here.</p>
+      </section>
+      <section id="ending-panel" class="ending-panel route-end" aria-labelledby="ending-title" hidden>
+        <span class="ending-caption">The end of this thread</span><h2 id="ending-title" tabindex="-1">A mark on the city</h2>
+        <p id="ending-description">This route is complete.</p>
+        <div class="ending-actions"><button id="again" class="primary-button" type="button">Make another choice</button><button id="ending-transcript" class="quiet-button" type="button">Read your transcript</button></div>
+      </section>
+    </section>
+    <p id="appearance-status" class="status" role="status" aria-live="polite" hidden></p>
+    <p id="status" class="status" tabindex="-1" role="status" aria-live="polite"></p>
+    <noscript>This playable story requires JavaScript. Enable it to read and choose a route.</noscript>
+  </main>
+  <footer class="footer"><div><span id="footer-title" class="footer-title">Dimm City story</span><span class="footer-meta">Original, non-canon Dimm City fiction.</span><p id="author" class="byline"></p></div><button id="transcript-open" class="quiet-button" type="button" hidden>Transcript</button></footer>
+</div>
+<dialog id="transcript-modal" class="transcript-modal" aria-labelledby="transcript-title">
+  <div class="modal-head"><div><p class="eyebrow">Your path through Dimm City</p><h2 id="transcript-title">The conversation so far</h2></div><button id="transcript-close" class="quiet-button" type="button">Close</button></div>
+  <div id="transcript-lines"></div><p class="choice-note">Only the lines you have read on this path appear here.</p>
+</dialog>
+<audio id="narration" preload="none"></audio>
+<script src="ink.js"></script>
+<script src="contract.js"></script>
+<script src="story.js"></script>
+<script src="story-assets.js"></script>
+<script src="player.js"></script>
+</body>
+</html>

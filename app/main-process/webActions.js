@@ -1,7 +1,11 @@
 const fs = require('fs');
+const path = require('path');
+const { installBundledTemplates } = require('../webTemplates.js');
 
 /** Native menus and renderer controls invoke the same project operations. */
-function createWebActions({ windows, app, dialog, refreshMenus, exists = fs.existsSync, translate = value => value }) {
+function createWebActions({ windows, app, dialog, refreshMenus, exists = fs.existsSync, translate = value => value,
+    installTemplates = library => installBundledTemplates(path.join(__dirname, '../../templates'), library) }) {
+    let installation;
     async function previewAction(win, operation) {
         if (!win) return;
         try { await operation(win); }
@@ -9,8 +13,14 @@ function createWebActions({ windows, app, dialog, refreshMenus, exists = fs.exis
         refreshMenus();
     }
     const actions = {
-        chooseWebTemplate(win = windows.focused()) {
+        async chooseWebTemplate(win = windows.focused()) {
             if (!win) return;
+            try { await (installation ||= installTemplates(windows.templatesDirectory())); }
+            catch (error) {
+                installation = null;
+                dialog.showErrorBox(translate('Could not install bundled web templates'), error.message);
+            }
+            if (win.browserWindow.isDestroyed?.()) return;
             const downloads = app.getPath('downloads');
             win.browserWindow.webContents.send('choose-web-template', {
                 library: windows.templatesDirectory(),
