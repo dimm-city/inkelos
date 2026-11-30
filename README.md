@@ -1,4 +1,4 @@
-<img src="resources/inkelos.svg" width="120" alt="Inkelos icon">
+<img src="resources/inkelos.png" width="120" alt="Inkelos icon">
 
 # Inkelos
 
