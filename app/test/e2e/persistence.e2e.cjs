@@ -79,7 +79,9 @@ describe('source persistence and crash recovery', function() {
         await page.waitForFunction(() => document.querySelector('#author-status').dataset.phase === 'dirty');
         assert.equal(await value(page), text); await snapshot(page, text);
     });
-    it('recovers main/includes for two projects, exposes changed disk without preview, and supports Keep/Save or Discard', async () => {
+    it('recovers main/includes for two projects, exposes changed disk without preview, and supports Keep/Save or Discard', async function() {
+        // Multiple packaged app launches can exceed 30s on the macOS CI runner.
+        this.timeout(60000);
         await launch(); const a = path.join(root, 'a'), b = path.join(root, 'b');
         for (const directory of [a, b]) { await fs.mkdir(directory); await fs.writeFile(path.join(directory, 'story.ink'), 'INCLUDE chapter.ink\nMain on disk.\n-> END\n'); await fs.writeFile(path.join(directory, 'chapter.ink'), 'Chapter on disk.\n'); }
         const mainText = 'INCLUDE chapter.ink\nRecovered main.\n-> END\n', chapterText = 'Recovered chapter.\n', otherText = 'Other project unsaved.\n-> END\n';
