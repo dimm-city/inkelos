@@ -93,7 +93,10 @@ describe('Svelte Story Map in the real app', function() {
             await startCard.getByRole('button',{name:'Route choice: Go home',exact:true}).click({button:'right'});
             await page.getByRole('menuitemradio',{name:'Connector on left',exact:true}).click();
             assert.equal(await value(),originalSource,'Collapsing and connector sides must never change source');
-            await routePort.focus();await page.keyboard.press('Shift+F10');
+            await routePort.focus();
+            // Chromium on macOS opens this via secondary click, not Shift+F10.
+            if (process.platform === 'darwin') await routePort.click({button:'right'});
+            else await page.keyboard.press('Shift+F10');
             await page.getByRole('menu',{name:'Story map actions',exact:true}).waitFor();
             await page.keyboard.press('Escape');assert.equal(await page.getByRole('menu',{name:'Story map actions',exact:true}).count(),0);
             assert.equal(await routePort.evaluate(el=>el===document.activeElement),true);

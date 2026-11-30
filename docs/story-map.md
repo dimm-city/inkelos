@@ -37,8 +37,8 @@ expanded into individual diagram edges.
   actions. Knots offer edit, connect, collapse and Show in Source. Choices offer
   destination selection, **Connector on left / right**, and Show choice in Source.
   Function entries open their code in Source; the Functions card can be expanded
-  or collapsed. **Shift+F10** opens the menu for the focused item; arrow keys move
-  between actions, and **Escape** dismisses it and restores focus.
+  or collapsed. On Windows/Linux, **Shift+F10** opens the menu for the focused
+  item; arrow keys move between actions, and **Escape** dismisses it and restores focus.
 - Select an arrow or its label to change its destination with the same picker,
   or drag its round destination control. Existing arguments and tunnel/thread
   syntax are retained. The normal Ink compiler reports language errors.
