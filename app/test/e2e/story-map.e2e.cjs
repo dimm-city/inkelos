@@ -33,6 +33,9 @@ describe('Svelte Story Map in the real app', function() {
             page = await opened; page.on('pageerror', error => errors.push(error.message)); page.setDefaultTimeout(8000);
             await page.locator('#editor .cm-content').waitFor({ state: 'attached' });
             await page.waitForFunction(() => require('./inkProject').InkProject.currentProject?.ready && require('./inkProject').InkProject.currentProject.files.length === 2);
+            await page.evaluate(() => {
+                require('electron').ipcRenderer.on('play-requires-input', (event, sessionId) => { window.storyMapPromptId = sessionId; });
+            });
             await (await app.browserWindow(initial)).evaluate(window => window.hide());
             const size = await (await app.browserWindow(page)).evaluate(window => { window.setSize(1500, 950); window.focus(); return window.getContentSize(); });
             await page.waitForFunction(([w,h])=>innerWidth===w && innerHeight===h,size);
@@ -216,6 +219,9 @@ describe('Svelte Story Map in the real app', function() {
             await card('story.ink#start').getByRole('button',{name:'Route choice: Visit market',exact:true}).click({button:'right'});
             await page.getByRole('menuitemradio',{name:'Connector on left',exact:true}).click();
             await group.getByRole('button',{name:'Expand Functions',exact:true}).click();
+            // Source edits debounce compilation; click only the prompt for the latest source.
+            await page.waitForFunction(() => require('./inkProject').InkProject.currentProject.files.every(file => !file.compilerVersionDirty) &&
+                window.storyMapPromptId && window.jQuery('#player .innerText.active').data('sessionId') === window.storyMapPromptId);
             await page.locator('#player .innerText.active').getByText('Return home',{exact:true}).click();await page.locator('#player .innerText.active').getByText('You are home.',{exact:true}).waitFor();
             await closeElectron(app);app=null;await launch('A blue lantern glows.');
             await card('story.ink#home').getByRole('button',{name:'Expand home',exact:true}).waitFor();
