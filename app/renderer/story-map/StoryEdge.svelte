@@ -5,7 +5,7 @@
 </script>
 <BaseEdge {id} path={path[0]} {markerEnd} {style} interactionWidth={24} />
 <EdgeLabel x={path[1]} y={path[2]}>
-    <button class="nodrag nopan" aria-label={'Edit connection to ' + data.connection.destination} onclick={() => data.inspect(id)}>{label}</button>
+    <button data-edge-id={id} class="nodrag nopan" aria-label={'Edit connection to ' + data.connection.destination} onclick={() => data.inspect(id)}>{label}</button>
 </EdgeLabel>
 {#if selected}
     <EdgeReconnectAnchor type="target" position={{ x: targetX + 18, y: targetY - 16 }} aria-label="Drag to change destination" title="Drag to change destination">

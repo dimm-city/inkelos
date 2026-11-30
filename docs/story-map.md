@@ -2,8 +2,9 @@
 
 Choose **Visual** beside **Source** to explore the project's knots and stitches,
 including loaded `INCLUDE` files. The map shows explicit Ink diverts, tunnel
-calls and thread starts. Functions are shown as source sections; their function
-calls are not narrative connections. Dynamic and unresolved targets have dashed
+calls and thread starts. Functions are collected inside a **Functions** card, collapsed by default. Expand
+it to browse function signatures and open their code in Source. Function calls
+are not narrative connections. Dynamic and unresolved targets have dashed
 cards and connections. This is a source overview, not a complete execution or
 reachability analysis: implicit stitch continuation and weave rejoins are not
 expanded into individual diagram edges.
@@ -29,6 +30,15 @@ expanded into individual diagram edges.
   **Source flow**; use Source to change their structure. Multiple explicit exits
   remain individually connectable. Expressions in menu text are shown as source,
   not evaluated by the diagram.
+- Use a card’s chevron to collapse its prose and choice labels. Its individual
+  choice connectors remain available, with choice names in their tooltips, and
+  existing arrows stay attached. Expand the card to show the labels again.
+- Right-click a knot, choice row/connector, connection or function for relevant
+  actions. Knots offer edit, connect, collapse and Show in Source. Choices offer
+  destination selection, **Connector on left / right**, and Show choice in Source.
+  Function entries open their code in Source; the Functions card can be expanded
+  or collapsed. **Shift+F10** opens the menu for the focused item; arrow keys move
+  between actions, and **Escape** dismisses it and restores focus.
 - Select an arrow or its label to change its destination with the same picker,
   or drag its round destination control. Existing arguments and tunnel/thread
   syntax are retained. The normal Ink compiler reports language errors.
@@ -62,8 +72,13 @@ the map does not convert Ink into Markdown or rich text.
 
 Dragging cards or choosing **Arrange** saves positions in `storyMap.positions`
 in the existing main-story `.settings.json`. Source, template preferences and
-other settings are preserved. Positions are keyed by relative filename and Ink
-path. Untitled stories keep their arrangement in memory until saved. Renaming a
+other settings are preserved. Positions and collapsed cards are keyed by relative
+filename and Ink path. `storyMap.presentation` remembers collapsed cards, choice connector sides
+and the Functions card’s expansion state. Connector sides are keyed by section
+and choice order, so editing earlier destinations does not reset them; inserting
+or reordering choices can change their side assignments. These are view settings
+and do not alter Ink or its undo history. Untitled stories keep these settings in
+memory. After saving the story, subsequent diagram changes are recorded alongside it. Renaming a
 section in source gives it a new layout key. Editing text preserves positions and
 the current canvas view. The map uses the current editor theme.
 

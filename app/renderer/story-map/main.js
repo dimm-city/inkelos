@@ -16,7 +16,7 @@ export function arrangeStoryMap(nodes, edges) {
     graph.setDefaultEdgeLabel(() => ({}));
     for (const node of nodes) {
         const ports = (node.choices || []).reduce((count, choice) => count + Math.max(1, choice.connections.length), 0);
-        graph.setNode(node.id, { width: node.virtual ? 170 : 236, height: node.virtual ? 80 : 180 + ports * 72 });
+        graph.setNode(node.id, { width: node.kind === 'Functions' ? 276 : node.virtual ? 170 : 236, height: node.kind === 'Functions' ? (node.collapsed ? 70 : 70 + Math.min(360, node.members.length * 70)) : node.collapsed ? 90 + ports * 20 : node.virtual ? 80 : 180 + ports * 72 });
     }
     for (const edge of edges) graph.setEdge(edge.source, edge.target, {}, edge.id);
     dagre.layout(graph);

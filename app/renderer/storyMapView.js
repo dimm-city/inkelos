@@ -8,35 +8,65 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
     const buttons = [...document.querySelectorAll('[data-author-mode]')];
     let component, project, model = { nodes: [], connections: [] }, positions = {}, selectedId = null;
     let selectedConnection = null, pending = null, error = null, timer, open = false, editing = false, activeText = null, textKey = null;
-    let dragRoute;
+    let dragRoute, view = Settings.storyMapView({});
 
     const files = () => project ? [project.mainInk, ...project.files.filter(file => file !== project.mainInk)] : [];
     const canTarget = node => ['Knot', 'Stitch', 'Ending'].includes(node?.kind);
+    function displayNodes() {
+        const functions = model.nodes.filter(node => node.kind === 'Function');
+        const nodes = model.nodes.filter(node => node.kind !== 'Function').map(node => ({ ...node, collapsed: view.collapsed.includes(node.id) }));
+        if (functions.length) nodes.push({ id: '@functions', kind: 'Functions', title: 'Functions', members: functions, collapsed: !view.functionsExpanded });
+        return nodes;
+    }
+    function displayEdges() {
+        const functions = new Set(model.nodes.filter(node => node.kind === 'Function').map(node => node.id));
+        return model.connections.filter(edge => !functions.has(edge.source) && !functions.has(edge.target));
+    }
+    function updateView(patch) {
+        return attempt(() => {
+            view = { ...view, ...patch };
+            const filename = project.mainInk.absolutePath();
+            if (filename) Settings.writeStoryMap(filename, positions, view);
+        });
+    }
+    function showSource(node, row = node?.row) {
+        if (!node?.file) return;
+        show('source'); navigate(node.file, row + 1); editor.focus();
+    }
+    const choiceKey = choice => choice.source + ':choice:' + model.nodes.find(node => node.id === choice.source).choices.indexOf(choice);
+    function choiceRoute(id) {
+        const exit = model.connections.find(edge => edge.id === id);
+        const choice = model.nodes.flatMap(node => node.choices || []).find(choice => choice.id === (exit?.choiceId || id));
+        return { choice, exit };
+    }
     function render() {
         if (!component) return;
-        const missing = model.nodes.some(node => !positions[node.id]);
+        const displayed = displayNodes(), displayedEdges = displayEdges();
+        const missing = displayed.some(node => !positions[node.id]);
         if (missing) {
-            const arranged = require('./story-map/generated/story-map.cjs').arrangeStoryMap(model.nodes, model.connections);
-            for (const node of model.nodes) if (!positions[node.id]) positions[node.id] = arranged[node.id];
+            const arranged = require('./story-map/generated/story-map.cjs').arrangeStoryMap(displayed, displayedEdges);
+            for (const node of displayed) if (!positions[node.id]) positions[node.id] = arranged[node.id];
         }
         const connectionsById = new Map(model.connections.map(edge => [edge.id, edge]));
-        const nodes = model.nodes.map(node => ({
+        const nodes = displayed.map(node => ({
             id: node.id, type: 'story', dragHandle: '.story-node-header', position: positions[node.id],
             selected: node.id === selectedId,
-            data: { title: node.title, path: node.path, kind: node.kind, excerpt: node.textBlocks?.map(block => block.text).join('\n').trim().slice(0,160), filename: node.file?.relativePath(), virtual: node.virtual,
+            data: { title: node.title, path: node.path, kind: node.kind, excerpt: node.textBlocks?.map(block => block.text).join('\n').trim().slice(0,160), filename: node.file?.relativePath(), virtual: node.virtual, collapsed: node.collapsed,
+                canCollapse: ['Knot', 'Stitch', 'Story entry', 'File content', 'Functions'].includes(node.kind), toggle: () => api.toggleNode(node.id),
+                members: node.members?.map(member => ({ id: member.id, title: member.title, parameters: member.parameters, filename: member.file.relativePath(), open: () => showSource(member) })),
                 routes: (node.choices || []).flatMap(choice => choice.connections.length ? choice.connections.map(id => {
                     const exit = connectionsById.get(id);
-                    return { id, label: choice.label, destination: exit.destination, connectable: true, connect: target => api.route(id, target) };
-                }) : [{ id: choice.id, label: choice.label, connectable: choice.connectable, connect: target => api.route(choice.id, target) }]),
+                    return { id, side: view.leftChoices.includes(choiceKey(choice)) ? 'left' : 'right', label: choice.label, destination: exit.destination, connectable: true, connect: target => api.route(id, target) };
+                }) : [{ id: choice.id, side: view.leftChoices.includes(choiceKey(choice)) ? 'left' : 'right', label: choice.label, connectable: choice.connectable, connect: target => api.route(choice.id, target) }]),
                 canTarget: canTarget(node), edit: () => select(node.id, true), connect: () => api.beginConnection(node.id), activate: () => api.activate(node.id) }
         }));
-        const edges = model.connections.map(connection => ({ id: connection.id, type: 'story', source: connection.source, target: connection.target,
+        const edges = displayedEdges.map(connection => ({ id: connection.id, type: 'story', source: connection.source, target: connection.target,
             sourceHandle: connection.choiceId ? encodeURIComponent(connection.id) : 'new',
             label: connection.kind === 'Divert' ? connection.destination : connection.kind + ': ' + connection.destination,
             style: ['dynamic', 'unresolved'].includes(connection.resolution) ? 'stroke-dasharray: 5 4' : undefined,
             selected: selectedConnection?.id === connection.id, data: { connection, inspect: api.inspect } }));
         const selected = model.nodes.find(node => node.id === selectedId);
-        component.update({ nodes, edges, selected: selected && { ...selected, filename: selected.file?.relativePath(), connections: model.connections.filter(edge => edge.source === selected.id) }, connection: selectedConnection, pending, error, editing, text: activeText, textKey });
+        component.update({ nodes, edges, documents: files().map(file => file.document.state.doc), selected: selected && { ...selected, filename: selected.file?.relativePath(), connections: model.connections.filter(edge => edge.source === selected.id) }, connection: selectedConnection, pending, error, editing, text: activeText, textKey });
     }
     function refresh() {
         clearTimeout(timer);
@@ -45,9 +75,9 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         if (!current || current.disposed) return;
         try {
             if (current !== project) {
-                project = current; selectedId = null; selectedConnection = null; pending = null; positions = {};
+                project = current; selectedId = null; selectedConnection = null; pending = null; positions = {}; view = Settings.storyMapView({});
                 const filename = project.mainInk.absolutePath();
-                if (filename) positions = Settings.storyMap(Settings.read(filename));
+                if (filename) { const settings = Settings.read(filename); positions = Settings.storyMap(settings); view = Settings.storyMapView(settings); }
             }
             const previous = model.nodes.find(node => node.id === selectedId);
             model = buildStoryMap(files());
@@ -87,11 +117,41 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         attempt(() => {
             const filename = project.mainInk.absolutePath();
             if (!filename) throw new Error('Save the story to remember this map layout.');
-            Settings.writeStoryMap(filename, positions);
+            Settings.writeStoryMap(filename, positions, view);
         });
     }
     const api = {
         select, layout,
+        toggleNode(id) {
+            if (id === '@functions') return updateView({ functionsExpanded: !view.functionsExpanded });
+            return updateView({ collapsed: view.collapsed.includes(id) ? view.collapsed.filter(item => item !== id) : [...view.collapsed, id] });
+        },
+        contextActions({ nodeId, routeId, functionId, edgeId }) {
+            if (routeId) {
+                const { choice } = choiceRoute(routeId);
+                if (!choice) return [];
+                const node = model.nodes.find(node => node.id === choice.source);
+                return [
+                    { label: 'Change destination…', disabled: !choice.connectable && !choice.connections.length, run: () => api.route(routeId) },
+                    ...['left', 'right'].map(side => ({ label: 'Connector on ' + side, checked: view.leftChoices.includes(choiceKey(choice)) === (side === 'left'), run: () => updateView({ leftChoices: side === 'left' ? [...new Set([...view.leftChoices, choiceKey(choice)])] : view.leftChoices.filter(id => id !== choiceKey(choice)) }) })),
+                    { label: 'Show choice in Source', run: () => showSource(node, choice.row) }
+                ];
+            }
+            if (functionId) return [{ label: 'Show function in Source', run: () => showSource(model.nodes.find(node => node.id === functionId)) }];
+            if (edgeId) {
+                const edge = model.connections.find(edge => edge.id === edgeId);
+                return edge ? [{ label: 'Change destination…', run: () => api.inspect(edgeId) }, { label: 'Show connection in Source', run: () => showSource(model.nodes.find(node => node.id === edge.source), edge.row) }] : [];
+            }
+            if (nodeId === '@functions') return [{ label: view.functionsExpanded ? 'Collapse functions' : 'Expand functions', run: () => api.toggleNode(nodeId) }];
+            const node = model.nodes.find(node => node.id === nodeId);
+            if (!node?.file) return [];
+            return [
+                { label: 'Edit text and properties…', run: () => select(nodeId, true) },
+                { label: 'Add choice or divert…', run: () => api.beginConnection(nodeId) },
+                { label: (view.collapsed.includes(nodeId) ? 'Expand ' : 'Collapse ') + node.kind.toLowerCase(), run: () => api.toggleNode(nodeId) },
+                { label: 'Show in Source', run: () => showSource(node) }
+            ];
+        },
         activate(id) {
             if (pending || selectedConnection) return api.chooseTarget(id);
             select(id);
@@ -176,7 +236,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         cancelConnection() { pending = null; selectedConnection = null; error = null; render(); focusCanvas(); },
         clearSelection() { selectedId = null; pending = null; selectedConnection = null; error = null; render(); focusCanvas(); },
         addKnot(name) { return attempt(() => { const id = addKnot(files(), name); model = buildStoryMap(files()); select(id, true); }); },
-        arrange() { positions = require('./story-map/generated/story-map.cjs').arrangeStoryMap(model.nodes, model.connections); render(); layout(model.nodes.map(node => ({ id: node.id, position: positions[node.id] }))); }
+        arrange() { const displayed = displayNodes(); positions = require('./story-map/generated/story-map.cjs').arrangeStoryMap(displayed, displayEdges()); render(); layout(displayed.map(node => ({ id: node.id, position: positions[node.id] }))); }
     };
     function show(mode) {
         open = mode === 'map'; surface.classList.toggle('story-map-open', open);

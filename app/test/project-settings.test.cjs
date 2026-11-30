@@ -97,3 +97,20 @@ test('Story Map positions round-trip without changing source or other settings',
     assert.throws(() => Settings.writeStoryMap(main, { bad: { x: NaN, y: 0 } }), /position/i);
     assert.equal(fs.readFileSync(file, 'utf8'), saved);
 });
+
+test('Story Map presentation survives layout/export updates and rejects invalid view settings', () => {
+    const { main, file } = fixture();
+    const positions = { 'chapter.ink#shop': { x: 10, y: 20 } };
+    const view = { collapsed: ['chapter.ink#shop'], leftChoices: ['chapter.ink:choice:20'], functionsExpanded: true };
+    assert.deepEqual(Settings.storyMapView({}), { collapsed: [], leftChoices: [], functionsExpanded: false });
+    Settings.writeStoryMap(main, positions, view);
+    assert.deepEqual(Settings.storyMapView(Settings.read(main)), view);
+    Settings.writeStoryMap(main, {});
+    Settings.writeWebExport(main, { directory: null });
+    assert.deepEqual(Settings.storyMapView(Settings.read(main)), view);
+    const saved = fs.readFileSync(file, 'utf8');
+    for (const invalid of [null, [], { collapsed: [123] }, { leftChoices: 'left' }, { functionsExpanded: 'yes' }]) {
+        assert.throws(() => Settings.writeStoryMap(main, positions, invalid), /presentation/i);
+        assert.equal(fs.readFileSync(file, 'utf8'), saved);
+    }
+});

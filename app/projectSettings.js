@@ -91,11 +91,21 @@ function storyMap(settings) {
     return positions;
 }
 
-function writeStoryMap(mainInkPath, positions) {
+function storyMapView(settings) {
+    const view = settings.storyMap?.presentation;
+    if (view === undefined) return { collapsed: [], leftChoices: [], functionsExpanded: false };
+    if (!view || typeof view !== 'object' || Array.isArray(view) ||
+        ['collapsed', 'leftChoices'].some(key => view[key] !== undefined && (!Array.isArray(view[key]) || view[key].some(id => typeof id !== 'string'))) ||
+        (view.functionsExpanded !== undefined && typeof view.functionsExpanded !== 'boolean')) throw new Error('Invalid Story Map presentation settings.');
+    return { ...view, collapsed: view.collapsed || [], leftChoices: view.leftChoices || [], functionsExpanded: view.functionsExpanded ?? false };
+}
+
+function writeStoryMap(mainInkPath, positions, presentation) {
     const settings = read(mainInkPath);
-    settings.storyMap = { ...settings.storyMap, positions };
+    settings.storyMap = { ...settings.storyMap, positions, ...(presentation !== undefined ? { presentation } : {}) };
     storyMap(settings);
+    storyMapView(settings);
     return write(mainInkPath, settings);
 }
 
-module.exports = { filename, read, webExport, writeWebExport, storyMap, writeStoryMap };
+module.exports = { filename, read, webExport, writeWebExport, storyMap, storyMapView, writeStoryMap };

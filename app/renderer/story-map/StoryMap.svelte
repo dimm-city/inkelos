@@ -5,15 +5,33 @@
     import TextContentEditor from './TextContentEditor.svelte';
     import MapControls from './MapControls.svelte';
     import ConnectionControls from './ConnectionControls.svelte';
+    import ContextMenu from './ContextMenu.svelte';
     let { model, api } = $props();
     let nodes = $state.raw([]), edges = $state.raw([]);
-    let name = $state(''), creating = $state(false);
+    let name = $state(''), creating = $state(false), menu = $state(null);
+    let menuTarget;
+    function closeMenu(restore = true) { menu = null; if (restore && menuTarget?.isConnected) menuTarget.focus({ preventScroll: true }); }
+    function contextMenu(event) {
+        event.preventDefault(); event.stopPropagation();
+        const target = event.target;
+        const items = api.contextActions({ nodeId: target.closest('.svelte-flow__node')?.dataset.id, routeId: target.closest('[data-route-id]')?.dataset.routeId, functionId: target.closest('[data-function-id]')?.dataset.functionId, edgeId: target.closest('[data-edge-id]')?.dataset.edgeId || target.closest('.svelte-flow__edge')?.dataset.id });
+        if (!items.length) { closeMenu(false); return; }
+        menuTarget = target.closest('button,[tabindex]');
+        const bounds = menuTarget?.getBoundingClientRect();
+        menu = { x: event.clientX || bounds?.left || 8, y: event.clientY || bounds?.bottom || 8, items };
+    }
     const nodeTypes = { story: StoryNode };
     const edgeTypes = { story: StoryEdge };
+    let menuDocuments = [];
+    $effect(() => {
+        const documents = $model.documents || [];
+        if (documents.length !== menuDocuments.length || documents.some((doc, index) => doc !== menuDocuments[index])) menu = null;
+        menuDocuments = documents;
+    });
     $effect(() => { nodes = $model.nodes; edges = $model.edges.map(edge => ({ ...edge, markerEnd: { type: MarkerType.ArrowClosed } })); });
 </script>
 <SvelteFlowProvider>
-    <div class="map-canvas" inert={$model.editing}>
+    <div class="map-canvas" role="region" aria-label="Story diagram" inert={$model.editing} oncontextmenu={contextMenu}>
             <div class="map-tools">
                 <MapControls {nodes} {api} />
                 <button onclick={() => creating = !creating} aria-expanded={creating}>New knot</button>
@@ -45,7 +63,8 @@
         {#if !$model.editing && ($model.pending || $model.connection)}<ConnectionControls {nodes} pending={$model.pending} connection={$model.connection} error={$model.error} {api} />{/if}
         {#if $model.error && !$model.editing && !$model.pending && !$model.connection}<p class="canvas-error" role="alert">{$model.error}</p>{/if}
         </div>
-        <p class="map-help">Drag a choice’s connector to route it. Click a connector to choose a destination. Use Edit to write text.</p>
+        {#if menu}<ContextMenu {...menu} close={closeMenu} />{/if}
+        <p class="map-help">Drag a choice’s connector to route it. Click a connector to choose a destination. Right-click cards and choices for actions.</p>
     </div>
 </SvelteFlowProvider>
 <section class="map-inspector" aria-label="Story map inspector" hidden={!$model.editing} inert={!$model.editing}>
