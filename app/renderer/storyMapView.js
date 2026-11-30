@@ -1,5 +1,5 @@
 const Settings = require('../projectSettings');
-const { buildStoryMap, retargetConnection, addConnection, addKnot, updateTextContent, renameSection } = require('./storyMapModel');
+const { buildStoryMap, retargetConnection, addConnection, connectChoice, addKnot, updateTextContent, renameSection } = require('./storyMapModel');
 
 function createStoryMapView({ document, getProject, editor, navigate }) {
     const root = document.querySelector('#story-map-workspace'), source = document.querySelector('#editor');
@@ -8,8 +8,10 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
     const buttons = [...document.querySelectorAll('[data-author-mode]')];
     let component, project, model = { nodes: [], connections: [] }, positions = {}, selectedId = null;
     let selectedConnection = null, pending = null, error = null, timer, open = false, editing = false, activeText = null, textKey = null;
+    let dragRoute;
 
     const files = () => project ? [project.mainInk, ...project.files.filter(file => file !== project.mainInk)] : [];
+    const canTarget = node => ['Knot', 'Stitch', 'Ending'].includes(node?.kind);
     function render() {
         if (!component) return;
         const missing = model.nodes.some(node => !positions[node.id]);
@@ -17,12 +19,19 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
             const arranged = require('./story-map/generated/story-map.cjs').arrangeStoryMap(model.nodes, model.connections);
             for (const node of model.nodes) if (!positions[node.id]) positions[node.id] = arranged[node.id];
         }
+        const connectionsById = new Map(model.connections.map(edge => [edge.id, edge]));
         const nodes = model.nodes.map(node => ({
             id: node.id, type: 'story', dragHandle: '.story-node-header', position: positions[node.id],
             selected: node.id === selectedId,
-            data: { title: node.title, path: node.path, kind: node.kind, excerpt: node.excerpt, filename: node.file?.relativePath(), virtual: node.virtual }
+            data: { title: node.title, path: node.path, kind: node.kind, excerpt: node.textBlocks?.map(block => block.text).join('\n').trim().slice(0,160), filename: node.file?.relativePath(), virtual: node.virtual,
+                routes: (node.choices || []).flatMap(choice => choice.connections.length ? choice.connections.map(id => {
+                    const exit = connectionsById.get(id);
+                    return { id, label: choice.label, destination: exit.destination, connectable: true, connect: target => api.route(id, target) };
+                }) : [{ id: choice.id, label: choice.label, connectable: choice.connectable, connect: target => api.route(choice.id, target) }]),
+                canTarget: canTarget(node), edit: () => select(node.id, true), connect: () => api.beginConnection(node.id), activate: () => api.activate(node.id) }
         }));
         const edges = model.connections.map(connection => ({ id: connection.id, type: 'story', source: connection.source, target: connection.target,
+            sourceHandle: connection.choiceId ? encodeURIComponent(connection.id) : 'new',
             label: connection.kind === 'Divert' ? connection.destination : connection.kind + ': ' + connection.destination,
             style: ['dynamic', 'unresolved'].includes(connection.resolution) ? 'stroke-dasharray: 5 4' : undefined,
             selected: selectedConnection?.id === connection.id, data: { connection, inspect: api.inspect } }));
@@ -48,7 +57,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
                 if (!selectedId) { editing = false; activeText = null; }
             }
             const selected = model.nodes.find(node => node.id === selectedId);
-            if (selected && (!activeText || activeText.file !== selected.file || activeText.document !== selected.file.document.state.doc)) {
+            if (editing && selected?.file && (!activeText || activeText.file !== selected.file || activeText.document !== selected.file.document.state.doc)) {
                 // Keep the mounted text editor (and focus) through source history/property edits.
                 activeText = selected.textBlocks.find(block => block.from === activeText?.from) || selected.textBlocks[0];
             }
@@ -59,12 +68,20 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         try { error = null; action(); refresh(); return true; }
         catch (failure) { error = failure.message; render(); return false; }
     }
-    function select(id) {
+    function select(id, edit = false) {
         const node = model.nodes.find(node => node.id === id);
         if (!node?.file) return;
-        selectedId = id; selectedConnection = null; pending = null; editing = true; activeText = node.textBlocks[0]; textKey = node.id + ':' + activeText.from;
+        selectedId = id; selectedConnection = null; pending = null; error = null; editing = edit;
+        activeText = edit ? node.textBlocks[0] : null;
+        if (activeText) textKey = node.id + ':' + activeText.from;
         navigate(node.file, node.row + 1); render();
     }
+    function focusNode() {
+        requestAnimationFrame(() => {
+            for (const node of root.querySelectorAll('.svelte-flow__node')) if (node.dataset.id === selectedId) { node.focus(); break; }
+        });
+    }
+    function focusCanvas() { requestAnimationFrame(() => { root.tabIndex = -1; root.focus({ preventScroll: true }); }); }
     function layout(nodes) {
         positions = Object.fromEntries(nodes.map(node => [node.id, { x: node.position.x, y: node.position.y }]));
         attempt(() => {
@@ -75,6 +92,43 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
     }
     const api = {
         select, layout,
+        activate(id) {
+            if (pending || selectedConnection) return api.chooseTarget(id);
+            select(id);
+        },
+        chooseTarget(id) {
+            if (!canTarget(model.nodes.find(node => node.id === id))) return attempt(() => { throw new Error('Choose a knot, stitch or ending as the destination.'); });
+            if (selectedConnection) return api.retarget(selectedConnection, id);
+            if (pending?.choice) return api.connect({ ...pending, targetId: id }, {});
+            if (pending) { pending = { ...pending, targetId: id }; error = null; render(); }
+        },
+        route(handle, target) {
+            if (!open) return;
+            const captured = dragRoute?.handle === handle ? dragRoute : null;
+            const exit = captured ? captured.exit : model.connections.find(edge => edge.id === handle);
+            if (exit) { api.inspect(exit.id); if (target) return api.retarget(exit, target); return; }
+            const choice = captured ? captured.choice : model.nodes.flatMap(node => node.choices || []).find(choice => choice.id === handle);
+            if (!choice?.connectable) return;
+            select(choice.source);
+            pending = { sourceId: choice.source, choice };
+            if (target) return api.connect({ ...pending, targetId: target }, {});
+            render();
+        },
+        startRoute(sourceId, handle) {
+            if (dragRoute?.reconnecting) return;
+            dragRoute = { sourceId, handle, exit: model.connections.find(edge => edge.id === handle), choice: model.nodes.flatMap(node => node.choices || []).find(choice => choice.id === handle) };
+        },
+        startReconnect(exit) { dragRoute = { sourceId: exit.source, exit, reconnecting: true }; },
+        endRoute(target) {
+            // Handles use the library's normal validation. A drop on the rest of
+            // a destination card uses the same source edit and gesture snapshot.
+            if (open && target && dragRoute && canTarget(model.nodes.find(node => node.id === target))) {
+                if (dragRoute.exit) api.retarget(dragRoute.exit, target);
+                else if (dragRoute.choice) api.route(dragRoute.handle, target);
+                else api.beginConnection(dragRoute.sourceId, target);
+            }
+            dragRoute = null;
+        },
         selectText(from) {
             activeText = model.nodes.find(node => node.id === selectedId).textBlocks.find(block => block.from === from);
             textKey = selectedId + ':' + from; render();
@@ -84,7 +138,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
             return attempt(() => { updated = updateTextContent(files(), block, value); activeText = updated; }) ? updated : null;
         },
         history(direction) {
-            const file = model.nodes.find(node => node.id === selectedId)?.file;
+            const file = model.nodes.find(node => node.id === selectedId)?.file || project?.activeInkFile;
             if (!file) return false;
             const changed = (direction === 'undo' ? undo : redo)({ state: file.document.state, dispatch: transaction => file.document.dispatch(transaction) });
             activeText = null; refresh(); return changed;
@@ -94,9 +148,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         },
         closeEditor() {
             editing = false; pending = null; render();
-            requestAnimationFrame(() => {
-                for (const node of root.querySelectorAll('.svelte-flow__node')) if (node.dataset.id === selectedId) { node.focus(); break; }
-            });
+            focusNode();
         },
         inspect(id) {
             const connection = model.connections.find(connection => connection.id === id);
@@ -104,20 +156,31 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
             select(connection.source); selectedConnection = connection;
             navigate(connection.file, connection.row + 1); render();
         },
-        retarget(connection, target) { attempt(() => retargetConnection(files(), connection, target)); },
-        beginConnection(sourceId, targetId) {
-            const target = model.nodes.find(node => node.id === targetId) || model.nodes.find(node => !node.virtual && node.kind === 'Knot' && node.id !== sourceId);
-            targetId = target?.id;
-            select(sourceId); pending = { sourceId, targetId, title: target?.path || target?.title }; render();
+        retarget(connection, target) {
+            const changed = attempt(() => { retargetConnection(files(), connection, target); selectedConnection = null; });
+            if (changed) focusCanvas();
+            return changed;
         },
-        connect(connection, value) { attempt(() => { addConnection(files(), connection.sourceId, connection.targetId, value); pending = null; }); },
-        cancelConnection() { pending = null; error = null; render(); },
-        addKnot(name) { return attempt(() => { const id = addKnot(files(), name); model = buildStoryMap(files()); select(id); }); },
+        beginConnection(sourceId, targetId) {
+            select(sourceId); pending = { sourceId, targetId }; render();
+        },
+        connect(connection, value) {
+            const changed = attempt(() => {
+                if (connection.choice) connectChoice(files(), connection.choice, connection.targetId);
+                else addConnection(files(), connection.sourceId, connection.targetId, value);
+                pending = null;
+            });
+            if (changed) focusCanvas();
+            return changed;
+        },
+        cancelConnection() { pending = null; selectedConnection = null; error = null; render(); focusCanvas(); },
+        clearSelection() { selectedId = null; pending = null; selectedConnection = null; error = null; render(); focusCanvas(); },
+        addKnot(name) { return attempt(() => { const id = addKnot(files(), name); model = buildStoryMap(files()); select(id, true); }); },
         arrange() { positions = require('./story-map/generated/story-map.cjs').arrangeStoryMap(model.nodes, model.connections); render(); layout(model.nodes.map(node => ({ id: node.id, position: positions[node.id] }))); }
     };
     function show(mode) {
         open = mode === 'map'; surface.classList.toggle('story-map-open', open);
-        root.hidden = !open; source.hidden = open; editing = false; activeText = null;
+        root.hidden = !open; source.hidden = open; editing = false; activeText = null; pending = null; selectedConnection = null; error = null; dragRoute = null;
         for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.authorMode === mode));
         if (open) {
             if (!component) component = require('./story-map/generated/story-map.cjs').mountStoryMap(root, api);
@@ -133,9 +196,16 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
         const listener = () => show(button.dataset.authorMode);
         button.addEventListener('click', listener); return () => button.removeEventListener('click', listener);
     });
+    function keydown(event) {
+        if (event.key === 'Escape' && (pending || selectedConnection)) { api.cancelConnection(); event.preventDefault(); event.stopPropagation(); }
+        else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !event.target.closest('input,textarea,select,[contenteditable]')) {
+            if (api.history(event.shiftKey ? 'redo' : 'undo')) { event.preventDefault(); event.stopPropagation(); }
+        }
+    }
+    root.addEventListener('keydown', keydown);
     return {
         refresh: () => { clearTimeout(timer); if (open) timer = setTimeout(refresh, 200); },
-        dispose() { clearTimeout(timer); for (const stop of listeners) stop(); component?.dispose(); source.hidden = false; }
+        dispose() { clearTimeout(timer); root.removeEventListener('keydown', keydown); for (const stop of listeners) stop(); component?.dispose(); source.hidden = false; }
     };
 }
 module.exports = { createStoryMapView };

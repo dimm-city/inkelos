@@ -6,7 +6,7 @@ const { _electron } = require('playwright-core');
 const { closeElectron } = require('./electron-lifecycle.cjs');
 const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
-const story = '# title: Night market\nINCLUDE market.ink\n-> start\n=== start ===\nRain falls on the square.\n* [Visit market]\n    -> shop\n* [Go home]\n    -> home\n=== home ===\nYou are home.\n-> END\n';
+const story = '# title: Night market\nINCLUDE market.ink\n-> start\n=== start ===\nRain falls on the square.\n* [Visit market]\n    -> shop\n* [Go home]\n    -> home\n=== home ===\nYou are home.\n-> END\n\n=== quiet ===\n* [Wait a little]\n    A quiet moment.\n- Back here.\n-> END\n';
 
 describe('Svelte Story Map in the real app', function() {
     this.timeout(60000);
@@ -57,7 +57,7 @@ describe('Svelte Story Map in the real app', function() {
         const contains = text => page.waitForFunction(text=>require('./editorView').EditorView.getValue().includes(text),text);
         const close = async()=>{const button=page.getByRole('button',{name:'Back to map',exact:true});if(await button.isVisible())await button.click();};
         const card = id => page.locator('.svelte-flow__node[data-id="'+id+'"]');
-        const select = async id=>{await close();await card(id).click();};
+        const select = async id=>{await close();await card(id).getByRole('button',{name:/^Edit /}).click();};
         const undoSource = async()=>{await page.getByRole('button',{name:'Source',exact:true}).click();await page.locator('#editor .cm-content').focus();await page.keyboard.press(modifier+'+z');await page.getByRole('button',{name:'Visual',exact:true}).click();};
         const selectSourceText = text=>page.evaluate(text=>{
             const {EditorView}=require('@codemirror/view');const view=EditorView.findFromDOM(document.querySelector('#editor .cm-editor'));
@@ -68,6 +68,9 @@ describe('Svelte Story Map in the real app', function() {
         try {
             await fs.writeFile(filename,story);await fs.writeFile(path.join(root,'market.ink'),'=== shop ===\nThe market glows.\n-> END\n');await launch();
             assert.equal(await fs.readFile(filename,'utf8'),story);
+            await card('market.ink#shop').click();
+            assert.equal(await page.getByRole('region',{name:'Story map inspector',exact:true}).isVisible(),false,'A single click selects without opening properties');
+
             await select('market.ink#shop');
             assert.equal(await page.getByLabel('Section name',{exact:true}).inputValue(),'shop');
             const writingSurface = await page.locator('.text-content-editor').boundingBox();
@@ -84,18 +87,74 @@ describe('Svelte Story Map in the real app', function() {
             await page.keyboard.press(modifier+'+z');await contains('The market glows.');
             await page.keyboard.press(modifier+'+Shift+Z');await contains('A blue lantern glows.');
             await select('story.ink#start');await close();
+            const canvasUndo = async (redo = false) => {
+                await page.waitForFunction(()=>document.activeElement.matches('.svelte-flow__node,#story-map-workspace'));
+                await page.keyboard.press(modifier+(redo?'+Shift+Z':'+z'));
+            };
             await page.getByRole('button',{name:'Edit connection to shop',exact:true}).click();
+            await card('story.ink#home').click();await contains('* [Visit market]\n    -> home');
+            assert.equal(await page.getByRole('region',{name:'Story map inspector',exact:true}).isVisible(),false);
+            await canvasUndo();await contains('* [Visit market]\n    -> shop');
+            await canvasUndo(true);await contains('* [Visit market]\n    -> home');
+            await canvasUndo();await contains('* [Visit market]\n    -> shop');
+
+            await page.getByRole('button',{name:'Edit connection to shop',exact:true}).click();
+            assert.equal(await page.getByRole('region',{name:'Story map inspector',exact:true}).isVisible(),false,'Connection selection must keep the canvas visible');
+            assert.equal(await page.locator('.map-canvas').evaluate(el=>el.inert),false);
             await page.getByLabel('Connection destination',{exact:true}).selectOption('story.ink#home');await contains('* [Visit market]\n    -> home');
             await undoSource();await contains('* [Visit market]\n    -> shop');
             const viewport=await page.locator('.svelte-flow__viewport').getAttribute('style');
             await page.getByRole('button',{name:'Source',exact:true}).click();await selectSourceText('-> shop');await page.keyboard.type('-> home');await page.getByRole('button',{name:'Visual',exact:true}).click();
             await page.waitForFunction(()=>[...document.querySelectorAll('.svelte-flow__edge-label button')].filter(el=>el.textContent==='home').length===2);
             assert.equal(await page.locator('.svelte-flow__viewport').getAttribute('style'),viewport);await undoSource();
-            await page.getByRole('button',{name:'Edit connection to shop',exact:true}).click();await close();
+            await page.getByRole('button',{name:'Edit connection to shop',exact:true}).click();
+            const beforeCancelledDrag = await value();
+            assert(await page.locator('.svelte-flow__edgeupdater-target').evaluate(el=>{const r=el.getBoundingClientRect();return !!document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.svelte-flow__edgeupdater-target')}),'The reconnect handle must remain reachable beside quick controls');
+            const anchor = await page.locator('.svelte-flow__edgeupdater-target').boundingBox(), canvas = await page.locator('.flow-region').boundingBox();
+            await page.mouse.move(anchor.x+anchor.width/2,anchor.y+anchor.height/2);await page.mouse.down();await page.mouse.move(canvas.x+10,canvas.y+10,{steps:12});await page.mouse.up();
+            assert.equal(await value(),beforeCancelledDrag,'Canceling a drag must preserve the source');
             await drag(page.locator('.svelte-flow__edgeupdater-target'),card('story.ink#home').locator('.svelte-flow__handle.target'));
             await contains('* [Visit market]\n    -> home');await undoSource();
-            await drag(card('story.ink#start').locator('.svelte-flow__handle.source'),card('story.ink#home').locator('.svelte-flow__handle.target'));
-            await page.getByLabel('Choice text',{exact:true}).fill('Return home');await page.getByRole('button',{name:'Add connection',exact:true}).click();await contains('* [Return home]\n    -> home');
+            await drag(card('story.ink#start').getByRole('button',{name:'Route choice: Visit market',exact:true}),card('story.ink#home'));
+            await contains('* [Visit market]\n    -> home');await contains('* [Go home]\n    -> home');await undoSource();
+            const beforeStaleDrag = await value(), choicePort = await card('story.ink#start').getByRole('button',{name:'Route choice: Visit market',exact:true}).boundingBox();
+            await page.mouse.move(choicePort.x+choicePort.width/2,choicePort.y+choicePort.height/2);await page.mouse.down();await page.mouse.move(choicePort.x+30,choicePort.y+8,{steps:4});
+            await page.evaluate(()=>{const doc=require('./inkProject').InkProject.currentProject.activeInkFile.document;doc.dispatch({changes:{from:doc.state.doc.length,insert:'\n// changed during routing\n'}})});
+            // Let the external-edit projection refresh while the gesture still owns its old snapshot.
+            await page.waitForTimeout(300);
+            const target = await card('story.ink#home').locator('.svelte-flow__handle.target').boundingBox();await page.mouse.move(target.x+target.width/2,target.y+target.height/2,{steps:10});await page.mouse.up();
+            await page.getByRole('alert').filter({hasText:/changed in source/i}).waitFor();
+            assert.equal(await value(),beforeStaleDrag+'\n// changed during routing\n');
+            await page.keyboard.press('Escape');await canvasUndo();assert.equal(await value(),beforeStaleDrag);
+
+            await drag(card('story.ink#start').locator('.svelte-flow__handle.source[data-handleid="new"]'),card('story.ink#home'));
+            assert.equal(await page.getByRole('region',{name:'Story map inspector',exact:true}).isVisible(),false,'Dropping a new connection keeps the diagram visible');
+            assert.equal(await page.locator('.map-canvas').evaluate(el=>el.inert),false);
+            if(process.env.INKY_TEST_ARTIFACTS) {await fs.mkdir(process.env.INKY_TEST_ARTIFACTS,{recursive:true});await page.screenshot({path:path.join(process.env.INKY_TEST_ARTIFACTS,'canvas-choice-routing.png')});}
+            await page.getByLabel('Choice text',{exact:true}).fill('Return home');await page.getByLabel('Choice text',{exact:true}).press('Enter');await contains('* [Return home]\n    -> home');
+            const beforeChoiceRoute = await value();
+            await card('story.ink#quiet').getByRole('button',{name:'Route choice: Wait a little',exact:true}).click();
+            await page.getByLabel('Choice destination',{exact:true}).selectOption('story.ink#home');
+            await contains('A quiet moment.\n    -> home\n- Back here.');
+            assert.equal(await page.getByRole('region',{name:'Story map inspector',exact:true}).isVisible(),false);
+            await canvasUndo();assert.equal(await value(),beforeChoiceRoute);
+            await drag(card('story.ink#quiet').getByRole('button',{name:'Route choice: Wait a little',exact:true}),card('story.ink#home'));
+            await contains('A quiet moment.\n    -> home\n- Back here.');await canvasUndo();assert.equal(await value(),beforeChoiceRoute);
+            const beforeQuickConnect = await value();
+            await card('story.ink#start').getByRole('button',{name:'Connect from start',exact:true}).click();
+            assert.equal(await page.getByLabel('New connection destination',{exact:true}).inputValue(),'');
+            await card('story.ink#home').click();
+            assert.equal(await page.getByLabel('New connection destination',{exact:true}).inputValue(),'story.ink#home');
+            await page.getByLabel('New connection type',{exact:true}).selectOption('divert');
+            await page.getByRole('button',{name:'Add connection',exact:true}).click();
+            await page.getByRole('alert').filter({hasText:/section has choices/i}).waitFor();assert.equal(await value(),beforeQuickConnect);
+            await page.getByLabel('New connection type',{exact:true}).selectOption('choice');
+            await page.getByLabel('Choice text',{exact:true}).fill('Wait here');await page.getByLabel('Choice text',{exact:true}).press('Enter');await contains('* [Wait here]\n    -> home');
+            await canvasUndo();assert.equal(await value(),beforeQuickConnect);
+            await card('story.ink#start').getByRole('button',{name:'Connect from start',exact:true}).focus();await page.keyboard.press('Enter');
+            await page.keyboard.press('Escape');assert.equal(await value(),beforeQuickConnect);
+            assert.equal(await page.getByRole('region',{name:'Connection controls',exact:true}).isVisible(),false);
+
             await page.getByRole('button',{name:'Save',exact:true}).click();await page.waitForFunction(filename=>require('fs').readFileSync(filename,'utf8').includes('* [Return home]'),filename);await close();
             const position=await card('story.ink#start').locator('header').boundingBox();await page.mouse.move(position.x+40,position.y+15);await page.mouse.down();await page.mouse.move(position.x+85,position.y+55,{steps:8});await page.mouse.up();
             const settings=filename.replace('.ink','.settings.json');await page.waitForFunction(settings=>{try{return !!JSON.parse(require('fs').readFileSync(settings,'utf8')).storyMap.positions['story.ink#start']}catch{return false}},settings);
@@ -109,7 +168,7 @@ describe('Svelte Story Map in the real app', function() {
             await page.getByRole('textbox',{name:'Text content',exact:true}).focus();await page.keyboard.press(modifier+'+z');await contains('=== bonus ===');
             assert.equal(await page.getByRole('textbox',{name:'Text content',exact:true}).evaluate(el=>el===document.activeElement),true,'Undo must preserve text editor focus: '+await page.evaluate(()=>document.activeElement.outerHTML.slice(0,300)));
             await page.keyboard.press(modifier+'+Shift+Z');await contains('=== epilogue ===');
-            await page.getByRole('button',{name:'Connect…',exact:true}).click();await page.getByLabel('New connection destination',{exact:true}).selectOption('story.ink#home');await page.getByLabel('New connection type',{exact:true}).selectOption('divert');await page.getByRole('button',{name:'Add connection',exact:true}).click();await contains('Write your story here.\n-> home');
+            await page.getByRole('button',{name:'Connect…',exact:true}).click();await page.getByLabel('New connection destination',{exact:true}).selectOption('story.ink#home');await page.getByLabel('New connection type',{exact:true}).selectOption('divert');await page.getByRole('button',{name:'Add connection',exact:true}).click();await contains('Write your story here.\n-> home');await select('story.ink#epilogue');
             await page.getByRole('button',{name:'Save',exact:true}).click();await page.waitForFunction(()=>!require('./inkProject').InkProject.currentProject.hasUnsavedChanges);assert.deepEqual(errors,[]);
             if (process.env.INKY_TEST_ARTIFACTS) {
                 await fs.mkdir(process.env.INKY_TEST_ARTIFACTS, {recursive:true});

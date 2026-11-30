@@ -14,7 +14,10 @@ export function arrangeStoryMap(nodes, edges) {
     const graph = new dagre.graphlib.Graph({ multigraph: true });
     graph.setGraph({ rankdir: 'TB', nodesep: 65, ranksep: 65 });
     graph.setDefaultEdgeLabel(() => ({}));
-    for (const node of nodes) graph.setNode(node.id, { width: node.virtual ? 170 : 236, height: node.virtual ? 80 : 180 });
+    for (const node of nodes) {
+        const ports = (node.choices || []).reduce((count, choice) => count + Math.max(1, choice.connections.length), 0);
+        graph.setNode(node.id, { width: node.virtual ? 170 : 236, height: node.virtual ? 80 : 180 + ports * 72 });
+    }
     for (const edge of edges) graph.setEdge(edge.source, edge.target, {}, edge.id);
     dagre.layout(graph);
     return Object.fromEntries(nodes.map(node => { const value = graph.node(node.id); return [node.id, { x: value.x - value.width / 2, y: value.y - value.height / 2 }]; }));

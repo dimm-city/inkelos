@@ -10,7 +10,7 @@ expanded into individual diagram edges.
 
 ## Write and connect
 
-- Select a card to open its properties form. The form shows its name, type, path,
+- Click a card to select it. Use its **Edit** action to open its properties form. The form shows its name, type, path,
   parameters and file. CodeMirror edits only the selected prose block under
   **Text content**. The inspector groups section details and connections above
   a full-height writing surface. Use the paragraph selector when prose is separated by choices
@@ -20,17 +20,25 @@ expanded into individual diagram edges.
   in the same undo operation. Cross-file references and names used in logic or
   metadata require renaming in Source; the form reports this rather than leaving
   known references broken.
-- Select a connection label or line to inspect its exact source statement. Choose
-  another **Connection destination**, or drag the selected connection's round
-  destination control to another card. Existing arguments and tunnel/thread syntax
-  are retained. The normal Ink compiler reports any resulting language errors.
-- To create a connection, drag from a card's bottom dot to another card's top dot,
-  or select **Connect…** and choose a destination. Choose **Choice** and enter its
-  text, or choose **Divert**. **Add connection** changes the source; **Cancel** does
-  not. A new divert replaces a simple existing exit. Adding a choice to a section
-  that already unconditionally diverts elsewhere requires editing that flow in
-  source, so the new choice cannot silently become unreachable. Parameterized
-  destinations need their arguments authored in source.
+- Choices appear as rows inside their knot or stitch card, with their menu text
+  and destination. Drag a row’s dot anywhere onto another knot’s card to reroute that choice; the
+  other choices stay unchanged. Click the dot or row to select a destination from
+  a compact picker, or click the destination knot on the diagram. The canvas
+  stays visible throughout. A simple choice that currently continues locally
+  can gain an explicit exit this way. Complex implicit weaves/returns are marked
+  **Source flow**; use Source to change their structure. Multiple explicit exits
+  remain individually connectable. Expressions in menu text are shown as source,
+  not evaluated by the diagram.
+- Select an arrow or its label to change its destination with the same picker,
+  or drag its round destination control. Existing arguments and tunnel/thread
+  syntax are retained. The normal Ink compiler reports language errors.
+- To add a new choice or divert, drag a card’s bottom dot to a destination.
+  A compact canvas control lets you enter **Choice text** and press Enter, or
+  choose **Divert**. Clicking the bottom dot instead lets you pick the destination
+  from the diagram or a list. **Escape** cancels without changing Ink. Canvas
+  undo/redo uses the same source history. A new divert replaces a simple existing
+  exit; an existing choice weave needs its specific exits reconnected instead.
+  Parameterized destinations require their arguments in Source.
 - **New knot** appends an ordinary knot to the main file. Edit its content in the
   inspector. **Find**, **Fit** and **Arrange** help navigate the map.
 - Source edits update the diagram. Both editing paths use the same document,

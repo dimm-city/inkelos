@@ -169,3 +169,44 @@ test('property renaming refuses ambiguous logic references and leaves source unt
     assert.throws(()=>renameSection(files,node(graph,'market'),'shop'),/source/i);
     assert.equal(files[0].getValue(),original);
 }));
+
+test('choice rows retain menu text and associate each explicit exit with the correct branch', () => project({
+    'main.ink':'-> start\n=== start ===\n* [Visit market]\n    -> home\n+ (wait) {true} Wait[for dawn]After selection. -> home\n=== home ===\n-> END\n'
+}, files => {
+    const original=files[0].getValue(), graph=buildStoryMap(files), choices=node(graph,'start').choices;
+    assert.deepEqual(choices.map(choice=>choice.label),['Visit market','Waitfor dawn']);
+    const exits=graph.connections.filter(edge=>edge.source===node(graph,'start').id);
+    assert.equal(exits.length,2);assert.notEqual(exits[0].choiceId,exits[1].choiceId);
+    for(let i=0;i<2;i++) assert.equal(exits[i].choiceId,choices[i].id);
+    assert.equal(files[0].getValue(),original);
+}));
+
+test('choice ownership follows weave depth rather than indentation and stops at gathers', () => project({
+    'main.ink':'-> start\n=== start ===\n* [Outer]\n* * [Inner] -> home\n* * [Other] -> home\n- Gathered.\n-> home\n=== home ===\n-> END\n'
+}, files => {
+    const graph=buildStoryMap(files), choices=node(graph,'start').choices;
+    assert.deepEqual(choices.map(choice=>choice.label),['Outer','Inner','Other']);
+    const exits=graph.connections.filter(edge=>edge.source===node(graph,'start').id);
+    assert.equal(exits[0].choiceId,choices[1].id);assert.equal(exits[1].choiceId,choices[2].id);assert.equal(exits[2].choiceId,undefined);
+    assert.equal(choices[0].connectable,false,'A complex implicit weave must not acquire an ambiguous exit');
+}));
+
+test('connecting an existing flat choice preserves its text, comments and shared undo history', () => project({
+    'main.ink':'-> start\r\n=== start ===\r\n* [Visit]\r\n    You step out. // keep\r\n* [Stay]\r\n    You wait.\r\n- Together.\r\n-> END\r\n=== market ===\r\nMarket.\r\n-> END\r\n'
+}, files => {
+    const { connectChoice }=require('../renderer/storyMapModel'), graph=buildStoryMap(files), original=files[0].getValue();
+    const choice=node(graph,'start').choices[0];connectChoice(files,choice,node(graph,'market').id);
+    assert(files[0].getValue().includes('You step out. // keep\r\n    -> market\r\n* [Stay]'));
+    const runtime=new Compiler(files[0].getValue()).Compile();while(runtime.canContinue)runtime.Continue();runtime.ChooseChoiceIndex(0);
+    let text='';while(runtime.canContinue)text+=runtime.Continue();assert(text.includes('Market.'));
+    assert.throws(()=>connectChoice(files,choice,node(graph,'market').id),/changed/i);
+    assert(run(undo,files[0].document));assert.equal(files[0].getValue(),original);
+}));
+
+test('implicit return flow is not treated as an unconnected flat choice', () => project({
+    'main.ink':'=== scene ===\n* [Return]\n    ->->\n'
+}, files => {
+    const {connectChoice}=require('../renderer/storyMapModel'), graph=buildStoryMap(files), choice=node(graph,'scene').choices[0], original=files[0].getValue();
+    assert.equal(choice.connectable,false);
+    assert.throws(()=>connectChoice(files,choice,node(graph,'scene').id),/source/i);assert.equal(files[0].getValue(),original);
+}));

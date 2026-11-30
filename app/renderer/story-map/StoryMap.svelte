@@ -4,12 +4,12 @@
     import StoryEdge from './StoryEdge.svelte';
     import TextContentEditor from './TextContentEditor.svelte';
     import MapControls from './MapControls.svelte';
+    import ConnectionControls from './ConnectionControls.svelte';
     let { model, api } = $props();
     let nodes = $state.raw([]), edges = $state.raw([]);
-    let name = $state(''), creating = $state(false), choice = $state('Continue'), kind = $state('choice');
+    let name = $state(''), creating = $state(false);
     const nodeTypes = { story: StoryNode };
     const edgeTypes = { story: StoryEdge };
-    const destinations = $derived($model.nodes.filter(node => !['Function', 'Story entry', 'File content', 'Dynamic target', 'Unresolved target'].includes(node.data.kind)));
     $effect(() => { nodes = $model.nodes; edges = $model.edges.map(edge => ({ ...edge, markerEnd: { type: MarkerType.ArrowClosed } })); });
 </script>
 <SvelteFlowProvider>
@@ -24,18 +24,28 @@
         <div class="flow-region">
         <SvelteFlow bind:nodes bind:edges {nodeTypes} {edgeTypes} fitView minZoom={0.2} maxZoom={1.8}
             deleteKey={null} nodesConnectable={true} selectionOnDrag
-            onnodeclick={({ node }) => api.select(node.id)}
+            onnodeclick={({ node }) => api.activate(node.id)}
+            onpaneclick={() => api.clearSelection()} clickConnect={false} zoomOnDoubleClick={false}
             onedgeclick={({ edge }) => api.inspect(edge.id)}
             onnodedragstop={() => api.layout(nodes)}
-            onbeforeconnect={connection => { api.beginConnection(connection.source, connection.target); return null; }}
-            onreconnect={(edge, connection) => api.retarget(edge.data.connection, connection.target)}
+            onconnectstart={(event, handle) => api.startRoute(handle.nodeId, handle.handleId && handle.handleId !== 'new' ? decodeURIComponent(handle.handleId) : 'new')}
+            onconnectend={(event, state) => {
+                const point = 'changedTouches' in event ? event.changedTouches[0] : event;
+                const target = point && document.elementFromPoint(point.clientX, point.clientY)?.closest('.svelte-flow__node')?.getAttribute('data-id');
+                api.endRoute(state.isValid ? null : target);
+            }}
+            onreconnectstart={(event, edge) => api.startReconnect(edge.data.connection)}
+            onbeforeconnect={connection => { if (connection.sourceHandle && connection.sourceHandle !== 'new') api.route(decodeURIComponent(connection.sourceHandle), connection.target); else api.beginConnection(connection.source, connection.target); return null; }}
+            onbeforereconnect={(next, previous) => { api.retarget(previous.data.connection, next.target); return null; }}
             defaultEdgeOptions={{ interactionWidth: 24 }}>
             <Background gap={24} color="var(--ui-border)" />
             <Controls showInteractive={false} />
 
         </SvelteFlow>
+        {#if !$model.editing && ($model.pending || $model.connection)}<ConnectionControls {nodes} pending={$model.pending} connection={$model.connection} error={$model.error} {api} />{/if}
+        {#if $model.error && !$model.editing && !$model.pending && !$model.connection}<p class="canvas-error" role="alert">{$model.error}</p>{/if}
         </div>
-        <p class="map-help">Drag from a card’s bottom dot to add a choice or divert. Select a line to edit its destination.</p>
+        <p class="map-help">Drag a choice’s connector to route it. Click a connector to choose a destination. Use Edit to write text.</p>
     </div>
 </SvelteFlowProvider>
 <section class="map-inspector" aria-label="Story map inspector" hidden={!$model.editing} inert={!$model.editing}>
@@ -59,31 +69,10 @@
                     {#if $model.selected.parameters}<label class="field">Parameters<input readonly value={$model.selected.parameters} /></label>{/if}
                     <dl class="source-details"><dt>File</dt><dd>{$model.selected.filename}</dd><dt>Path</dt><dd>{$model.selected.path || 'Story entry'}</dd></dl>
                 </section>
-                {#if $model.selected.kind !== 'Function' || $model.connection}
+                {#if $model.selected.kind !== 'Function'}
                     <section class="property-group connections" aria-label="Connections">
-                        <div class="group-heading"><h3>Connections</h3>{#if !$model.pending && $model.selected.kind !== 'Function'}<button onclick={() => api.beginConnection($model.selected.id)}>Connect…</button>{/if}</div>
-                        {#if $model.pending}
-                            <form class="connection-form" onsubmit={event => { event.preventDefault(); api.connect($model.pending, { kind, text: choice }); }}>
-                                <p class="form-context">New connection</p>
-                                <div class="connection-fields">
-                                    <label class="field">Destination<select aria-label="New connection destination" value={$model.pending.targetId || ''} required onchange={event => api.beginConnection($model.pending.sourceId, event.currentTarget.value)}>
-                                        <option value="" disabled>Choose a destination</option>
-                                        {#each destinations as node (node.id)}<option value={node.id}>{node.data.path || node.data.title}</option>{/each}
-                                    </select></label>
-                                    <label class="field">Type<select aria-label="New connection type" bind:value={kind}><option value="choice">Choice</option><option value="divert">Divert</option></select></label>
-                                </div>
-                                {#if kind === 'choice'}<label class="field">Choice text<input aria-label="Choice text" bind:value={choice} required /></label>{/if}
-                                <div class="form-actions"><button type="submit" class="primary">Add connection</button><button type="button" onclick={() => api.cancelConnection()}>Cancel</button></div>
-                            </form>
-                        {:else if $model.connection}
-                            <label class="field">{$model.connection.kind} destination
-                                {#key $model.connection.destination}<select aria-label="Connection destination" value="current" onchange={event => api.retarget($model.connection, event.currentTarget.value)}>
-                                    <option value="current" disabled>{$model.connection.destination}</option>
-                                    {#each destinations as node (node.id)}<option value={node.id}>{node.data.path || node.data.title}</option>{/each}
-                                </select>{/key}
-                            </label>
-                            <code class="statement">{$model.connection.statement}</code>
-                        {:else if $model.selected.connections.length}
+                        <div class="group-heading"><h3>Connections</h3>{#if $model.selected.kind !== 'Function'}<button onclick={() => api.beginConnection($model.selected.id)}>Connect…</button>{/if}</div>
+                        {#if $model.selected.connections.length}
                             <label class="field">Outgoing connection<select aria-label="Section connection" value="" onchange={event => api.inspect(event.currentTarget.value)}>
                                 <option value="" disabled>Choose a connection</option>
                                 {#each $model.selected.connections as edge (edge.id)}<option value={edge.id}>{edge.kind}: {edge.destination} · line {edge.row + 1}</option>{/each}
@@ -110,15 +99,14 @@
     :global(#story-map-workspace) { position: absolute; inset: 0; display: block; background: var(--ui-surface); color: var(--ui-text); font: 12px system-ui, sans-serif; z-index: 3; container-type: inline-size; }
     :global(#story-map-workspace[hidden]) { display: none; }
     .map-canvas { width: 100%; height: 100%; display: flex; flex-direction: column; position: relative; min-width: 0; min-height: 0; --xy-background-color: var(--ui-raised); --xy-edge-stroke: var(--ui-muted); --xy-edge-stroke-selected: var(--ui-focus); --xy-edge-label-background-color: var(--ui-surface); --xy-edge-label-color: var(--ui-text); --xy-controls-button-background-color: var(--ui-surface); --xy-controls-button-color: var(--ui-text); --xy-controls-button-border-color: var(--ui-border); }
-    .flow-region { flex: 1; min-height: 0; }
+    .flow-region { position: relative; flex: 1; min-height: 0; }
+    .canvas-error { position: absolute; top: 12px; left: 12px; right: 12px; margin: 0; padding: 10px; background: var(--ui-surface); border-left: 3px solid var(--ui-error); color: var(--ui-error); overflow-wrap: anywhere; }
     .map-tools, .new-knot { flex: 0 0 auto; display: flex; gap: 6px; padding: 7px; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); flex-wrap: wrap; max-width: 100%; }
     .new-knot { margin-top: 6px; }
     .map-help { flex: 0 0 auto; margin: 0; padding: 6px 8px; background: var(--ui-surface); color: var(--ui-muted); pointer-events: none; font-size: 11px; }
     button, input, select { box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 32px; padding: 6px 10px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); color: var(--ui-text); font: inherit; line-height: 1.4; color-scheme: var(--ui-color-scheme); }
     button { cursor: pointer; } button:hover { background: var(--ui-hover); }
     input[readonly] { background: var(--ui-raised); color: var(--ui-muted); }
-    button.primary { background: var(--ui-focus); border-color: var(--ui-focus); color: var(--ui-surface); font-weight: 600; }
-    button.primary:hover { filter: brightness(0.95); }
     .map-inspector { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ui-raised); color: var(--ui-text); font: 13px/1.5 system-ui, sans-serif; }
     .map-inspector[hidden] { display: none; }
     .inspector-header { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; background: var(--ui-surface); border-bottom: 1px solid var(--ui-border); }
@@ -135,27 +123,23 @@
     .property-group > h3 { display: flex; min-height: 32px; align-items: center; }
     .field { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; font-size: 12px; font-weight: 500; }
     .field input, .field select { width: 100%; font-size: 13px; font-weight: 400; }
+    .empty-connections { margin: 0; color: var(--ui-muted); font-size: 12px; }
     .source-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 11px; color: var(--ui-muted); }
     .source-details dt, .source-details dd { margin: 0; overflow-wrap: anywhere; }
     .source-details dd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-    .connection-form { display: flex; flex-direction: column; gap: 12px; }
-    .connection-fields { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 12px; }
-    .form-context, .empty-connections { margin: 0; color: var(--ui-muted); font-size: 12px; }
-    .form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    .statement { display: block; padding: 8px 10px; border-left: 2px solid var(--ui-border); color: var(--ui-muted); font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
     .map-error { flex: 0 0 auto; box-sizing: border-box; max-height: 25%; overflow: auto; margin: 0; padding: 10px 12px; border-left: 3px solid var(--ui-error); color: var(--ui-error); background: var(--ui-surface); overflow-wrap: anywhere; }
     .content-section { flex: 1 0 180px; min-height: 180px; display: flex; flex-direction: column; margin: 0 20px 20px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); overflow: hidden; }
     .content-section:focus-within { border-color: var(--ui-focus); box-shadow: 0 0 0 1px var(--ui-focus); }
     .content-heading { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--ui-border); }
     .block-picker { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--ui-muted); font-size: 11px; }
     .block-picker select { max-width: 240px; flex: 1; }
+    :global(#story-map-workspace:focus-visible) { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
     :global(#story-map-workspace :focus-visible) { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
     @container (max-width: 380px) {
         .inspector-header { padding: 12px; gap: 10px; align-items: start; }
         .inspector-properties { padding: 16px 12px; gap: 16px; }
         .content-section { margin: 0 12px 12px; }
         .back-to-map { padding: 6px; font-size: 11px; }
-        .connection-fields { grid-template-columns: minmax(0, 1fr); }
         .content-heading { padding: 10px 12px; }
     }
 </style>

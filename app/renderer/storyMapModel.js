@@ -43,7 +43,42 @@ function buildStoryMap(files) {
             if (!rows.has(token.row)) rows.set(token.row, []);
             rows.get(token.row).push(token);
         }
-        for (const flow of flows) { flow.textBlocks = []; flow.document = doc; }
+        for (const flow of flows) { flow.textBlocks = []; flow.choices = []; flow.document = doc; }
+        // Choices are ports within their owning knot/stitch, not separate graph nodes.
+        // The existing tokenizer supplies weave markers; indentation has no semantic role.
+        const choiceAtRow = new Map(), stack = [];
+        let owner;
+        function finish(depth, to) {
+            while (stack.length && stack.at(-1).depth >= depth) stack.pop().to = to;
+        }
+        for (let row = 0; row < doc.lines; row++) {
+            const line = doc.line(row + 1), rowTokens = rows.get(row) || [];
+            const flow = flows.findLast(flow => flow.from <= line.from);
+            if (owner !== flow) { finish(0, line.from); owner = flow; }
+            const marker = rowTokens.find(token => ['choice.bullets', 'gather.bullets'].includes(token.type));
+            if (marker) {
+                const depth = marker.value.replace(/\s/g, '').length;
+                finish(depth, line.from);
+                if (stack.length) stack.at(-1).connectable = false;
+                if (marker.type === 'choice.bullets') {
+                    const open = rowTokens.find(token => token.type === 'choice.weaveBracket' && token.value === '[');
+                    const close = rowTokens.find(token => token.type === 'choice.weaveBracket' && token.value.trim() === ']');
+                    const stop = rowTokens.find(token => /^(divert\.|tag|punctuation\.definition\.comment)/.test(token.type));
+                    const labelEnd = rowTokens.filter(token => token.type === 'choice.label').at(-1)?.end || marker.end;
+                    const label = open && close
+                        ? rowTokens.filter(token => token.type === 'choice' && token.end <= open.start).map(token => token.value).join('').trimStart() + line.text.slice(open.end, close.start)
+                        : line.text.slice(labelEnd, stop?.start ?? line.length).trim();
+                    const choice = { id: file.relativePath() + ':choice:' + line.from, file, document: doc, source: flow.id,
+                        from: line.from, to: flow.to, row, depth, label: label || 'Fallback choice', connections: [], connectable: true };
+                    flow.choices.push(choice); stack.push(choice);
+                }
+            } else if (stack.length && rowTokens.some(token => token.type.startsWith('logic'))) stack.at(-1).connectable = false;
+            if (stack.length) {
+                choiceAtRow.set(row, stack.at(-1));
+                if (rowTokens.some(token => token.type.startsWith('divert.'))) stack.at(-1).connectable = false;
+            }
+        }
+        finish(0, doc.length);
         for (let row = 0; row < doc.lines; row++) {
             const line = doc.line(row + 1), rowTokens = rows.get(row) || [];
             const first = rowTokens.find(token => token.value.trim());
@@ -89,12 +124,24 @@ function buildStoryMap(files) {
             const tail = line.text.slice(token.end).split('//')[0].trimEnd();
             const kind = operator.value === '<-' ? 'Thread' : operator.value === '->->' ? 'Tunnel return' : /->$/.test(tail) ? 'Tunnel' : 'Divert';
             const from = line.from + token.start + token.value.indexOf(destination);
-            connections.push({ id: file.relativePath() + ':' + from, file, document: doc, source: source.id, target, destination,
+            const choice = choiceAtRow.get(token.row), id = file.relativePath() + ':' + from;
+            if (choice) choice.connections.push(id);
+            connections.push({ id, file, document: doc, source: source.id, target, destination, choiceId: choice?.id,
                 from, to: from + destination.length, operatorFrom: line.from + operator.start, row: token.row, kind, resolution,
                 statement: line.text.trim(), resolvedPath: resolved.length === 1 ? resolved[0].symbol.path : null, scope: scope?.path || '' });
         }
     }
     return { nodes: nodes.filter(node => node.kind !== 'File content' || node.excerpt || connections.some(edge => edge.source === node.id)), connections };
+}
+
+function connectChoice(files, choice, targetId) {
+    if (!files.includes(choice.file) || choice.document !== choice.file.document.state.doc) throw new Error('This choice changed in source. Select it again.');
+    if (!choice.connectable || choice.connections.length) throw new Error('Reconnect a specific exit, or edit this choice weave in Source.');
+    const target = targetPath(buildStoryMap(files), targetId);
+    if (target.parameters && target.parameters !== '()') throw new Error('This destination takes parameters. Add its arguments in Ink source.');
+    const doc = choice.document, from = choice.to;
+    const prefix = from > 0 && doc.sliceString(from - 1, from) !== '\n' ? '\n' : '';
+    choice.file.document.dispatch({ changes: { from, insert: prefix + '    '.repeat(choice.depth) + '-> ' + target.path + '\n' }, annotations: isolateHistory.of('full') });
 }
 
 function targetPath(graph, id) {
@@ -192,4 +239,4 @@ function renameSection(files, node, name) {
     return nodeId(node.file, nextPath);
 }
 
-module.exports = { buildStoryMap, retargetConnection, addConnection, addKnot, updateTextContent, renameSection };
+module.exports = { buildStoryMap, retargetConnection, addConnection, connectChoice, addKnot, updateTextContent, renameSection };
