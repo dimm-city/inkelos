@@ -4,7 +4,6 @@ const path = require('node:path');
 const os = require('node:os');
 const { _electron } = require('playwright-core');
 const { closeElectron } = require('./electron-lifecycle.cjs');
-const { trackSourceEditor } = require('./source-editor-diagnostics.cjs');
 const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 const story = '# title: Night market\nINCLUDE market.ink\n-> start\n=== start ===\nRain falls on the square.\n* [Visit market]\n    -> shop\n* [Go home]\n    -> home\n=== home ===\nYou are home.\n-> END\n\n=== quiet ===\n* [Wait a little]\n    A quiet moment.\n- Back here.\n-> END\n=== function twice(value) ===\n~ return value * 2\n=== function add_one(value) ===\n~ return value + 1\n';
@@ -34,7 +33,6 @@ describe('Svelte Story Map in the real app', function() {
             page = await opened; page.on('pageerror', error => errors.push(error.message)); page.setDefaultTimeout(8000);
             await page.waitForFunction(() => require('./inkProject').InkProject.currentProject?.ready && require('./inkProject').InkProject.currentProject.files.length === 2);
             await (await app.browserWindow(initial)).evaluate(window => window.hide());
-            await trackSourceEditor(page);
             const size = await (await app.browserWindow(page)).evaluate(window => { window.setSize(1500, 950); window.focus(); return window.getContentSize(); });
             await page.waitForFunction(([w,h])=>innerWidth===w && innerHeight===h,size);
             for(const [header,panel] of [['navigation-toolbar','.sidebar'],['toolbar','#author-pane'],['preview-toolbar','#preview-pane']]) {
@@ -239,7 +237,7 @@ describe('Svelte Story Map in the real app', function() {
             await page.getByRole('button',{name:'Collapse Debug and Preview panel',exact:true}).click();
             assert.deepEqual(await page.getByRole('region',{name:'Story map inspector',exact:true}).boundingBox(),await page.locator('.author-content').boundingBox());
             if (process.env.INKY_TEST_ARTIFACTS) await page.screenshot({path:path.join(process.env.INKY_TEST_ARTIFACTS,'story-map-focused.png')});
-        }catch(error){if(page&&process.env.INKY_TEST_ARTIFACTS){await fs.mkdir(process.env.INKY_TEST_ARTIFACTS,{recursive:true});await page.screenshot({path:path.join(process.env.INKY_TEST_ARTIFACTS,'story-map-failure.png')});await fs.writeFile(path.join(process.env.INKY_TEST_ARTIFACTS,'story-map-source-editor.json'),JSON.stringify(await page.evaluate(()=>({connected:window.sourceEditorDiagnostics?.source?.isConnected,removals:window.sourceEditorDiagnostics?.removals})),null,2));}error.message+='\nRenderer errors: '+errors.join('; ');throw error;}
+        }catch(error){if(page&&process.env.INKY_TEST_ARTIFACTS){await fs.mkdir(process.env.INKY_TEST_ARTIFACTS,{recursive:true});await page.screenshot({path:path.join(process.env.INKY_TEST_ARTIFACTS,'story-map-failure.png')});}error.message+='\nRenderer errors: '+errors.join('; ');throw error;}
         finally{if(app)await closeElectron(app,async()=>{for(const window of app.windows())await window.evaluate(()=>{const p=require('./inkProject').InkProject.currentProject;if(p)p.hasUnsavedChanges=false;}).catch(()=>{});});await fs.rm(root,{recursive:true,force:true});}
     });
 });

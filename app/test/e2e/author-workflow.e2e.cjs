@@ -6,7 +6,6 @@ const { pathToFileURL } = require('node:url');
 const vm = require('node:vm');
 const { Story } = require('inkjs');
 const { _electron, chromium } = require('playwright-core');
-const { trackSourceEditor } = require('./source-editor-diagnostics.cjs');
 
 const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
 const mainSource = '# title: Inky regression story\nINCLUDE chapter.ink\nVAR coins = 0\nA lantern glows.\n* [Enter]\n  ~ coins = 7\n  -> shop\n';
@@ -161,7 +160,6 @@ describe('packaged and development author workflows', function() {
             await page.waitForFunction(() => document.querySelector('#compile-status').textContent === 'Ready');
         }
         context = await browser.newContext(); web = await context.newPage();
-        await trackSourceEditor(page);
         testStage = 'project ready';
     });
 
@@ -172,7 +170,7 @@ describe('packaged and development author workflows', function() {
                 this.currentTest.title.replace(/[^a-z0-9]+/gi, '-') + '.png'), fullPage: true });
             const details = await page.evaluate(() => {
                 const project = require('./inkProject.js').InkProject.currentProject;
-                return { sourceEditor: window.sourceEditorDiagnostics && { connected: window.sourceEditorDiagnostics.source?.isConnected, removals: window.sourceEditorDiagnostics.removals }, status: document.querySelector('#author-status')?.textContent,
+                return { sourceEditorDOM: document.querySelector('#editor')?.outerHTML?.slice(0, 1000), status: document.querySelector('#author-status')?.textContent,
                     position: require('./editorView.js').EditorView.getCurrentCursorPos(),
                     scroll: document.querySelector('#editor .cm-scroller')?.scrollTop,
                     documentFocused: document.hasFocus(), compileStatus: document.querySelector('#compile-status')?.textContent,
