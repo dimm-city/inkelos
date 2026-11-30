@@ -28,7 +28,9 @@ function symbolsFor(source) {
     return file;
 }
 test('bundled compilers retain their documented identifier support and accepted JSON plays in inkjs', function() {
-    this.timeout(20000);
+    // This checks 64 native compiler launches; hosted Macs can exceed 20s.
+    // Each compiler invocation still has its own five-second timeout below.
+    this.timeout(60000);
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inky-unicode-'));
     const binary = { linux: 'inklecate_linux', darwin: 'inklecate_mac', win32: 'inklecate_win.exe' }[process.platform];
     const artifacts = ['', 'inkjs-compatible'].map(variant => {
