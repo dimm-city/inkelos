@@ -100,3 +100,6 @@ Recovery retains the last completed snapshot, and a multi-file save is not an
 all-or-nothing filesystem transaction. Native IME and assistive-technology checks still require manual
 verification. Narrow-window tests cover the new controls, not a redesign of the
 existing two-column editor/player layout.
+
+ESLint and FTA checks run in CI and release builds. Follow [Code-quality gates](docs/code-quality.md)
+when changing code or lowering legacy-debt allowances.

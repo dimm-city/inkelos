@@ -17,6 +17,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-26-intel, windows-latest]
     env:
+      QUALITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
       INKY_TEST_ARTIFACTS: ${{ github.workspace }}/.scratch/inky-e2e-artifacts
     defaults:
       run:
@@ -25,12 +26,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           lfs: true
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: ESLint, FTA and baseline ratchets
+        run: npm run quality
       - run: node node_modules/electron/install.js
       - run: npm run postinstall
       - run: npm test

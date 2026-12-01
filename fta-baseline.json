@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "ftaVersion": "3.0.0",
+  "newFileLimit": 60,
+  "files": {
+    "app/main-process/appmenus.js": 67.01,
+    "app/main-process/inklecate.js": 67.43,
+    "app/main-process/main.js": 62.17,
+    "app/main-process/narration.js": 63.01,
+    "app/main-process/projectWindow.js": 74.52,
+    "app/main-process/updates.js": 61.24,
+    "app/renderer/controller.js": 65.44,
+    "app/renderer/goto.js": 66.85,
+    "app/renderer/inkFile.js": 60.05,
+    "app/renderer/inkFileSymbols.js": 65.61,
+    "app/renderer/inkLanguage.js": 68.17,
+    "app/renderer/inkNarration.js": 67.22,
+    "app/renderer/inkProject.js": 91.62,
+    "app/renderer/liveCompiler.js": 62.37,
+    "app/renderer/navView.js": 63.43,
+    "app/renderer/storyMapModel.js": 76.27,
+    "app/renderer/storyMapView.js": 75.11,
+    "app/test/e2e/author-workflow.e2e.cjs": 79.37,
+    "app/test/e2e/story-map.e2e.cjs": 62.73,
+    "app/test/ink-editor-hardening.test.cjs": 60.78,
+    "app/test/ink-editor.test.cjs": 61.28,
+    "app/test/story-map.test.cjs": 62.42,
+    "app/test/toolbar-view.test.cjs": 60.05,
+    "templates/classic/main.js": 68.49,
+    "templates/dimm-city/player.js": 81
+  }
+}
