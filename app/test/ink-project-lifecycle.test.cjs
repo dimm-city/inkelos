@@ -4,11 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
-function fixture(response = 2) {
+function fixture(response = 2, watch) {
     const filename = path.join(__dirname, '../renderer/inkProject.js'), realRequire = createRequire(filename), sent = [];
     const view = { setFiles() {}, setMainInkFilename() {} };
     const context = { exports: {}, console, clearTimeout, setTimeout, require(name) {
         if (name === 'electron') return { ipcRenderer: { on() {}, send: (...args) => sent.push(args), invoke: async () => ({ response }) } };
+        if (name === 'chokidar' && watch) return { watch };
         if (name === './editorView.js') return { EditorView: view };
         if (name === './navView.js') return { NavView: view };
         if (['./playerView.js', './inkFile.js', './liveCompiler.js'].includes(name)) return {};
@@ -19,6 +20,38 @@ function fixture(response = 2) {
     const Project = context.exports.InkProject, project = Object.create(Project.prototype);
     return { Project, project, sent };
 }
+test('the source watcher prunes temporary narration folders while retaining source and project settings', () => {
+    let options;
+    const watcher = { on() { return this; } };
+    const { project } = fixture(2, (_root, value) => { options = value; return watcher; });
+    project.mainInk = { projectDir: '/story' }; project.startFileWatching();
+    assert(options.ignored, 'Temporary narration trees must be excluded before watches are created');
+    for (const file of ['/story/.narration-stage-abc', '/story/.narration-stage-abc/story-assets.json', 'C:\\story\\.narration-stage-abc\\story-assets.json']) assert(options.ignored(file));
+    for (const file of ['/story/story.ink', '/story/chapter/scene.ink', '/story/story.settings.json', '/story/story.narration.json']) assert.equal(options.ignored(file), false);
+});
+test('real source watching skips narration staging trees and still reloads edited Ink', async function() {
+    this.timeout(10000);
+    const os = require('node:os'), chokidar = require('chokidar');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inkelos-watch-')), source = path.join(root, 'story.ink');
+    const stage = path.join(root, '.narration-stage-existing'), errors = [], events = [];
+    fs.mkdirSync(stage); fs.writeFileSync(path.join(stage, 'story-assets.json'), '{}'); fs.writeFileSync(source, 'Before.');
+    const { project } = fixture(2, (directory, options) => chokidar.watch(directory, options));
+    let changed;
+    const reloaded = new Promise(resolve => { changed = resolve; });
+    project.mainInk = { projectDir: root, absolutePath: () => source, relativePath: () => 'story.ink', reconcileDisk: async () => changed() };
+    project.files = [project.mainInk]; project.refreshUnsavedChanges = () => {}; project.scheduleBrowserPreview = () => {};
+    try {
+        project.startFileWatching(); project.fileWatcher.on('error', error => errors.push(error));
+        project.fileWatcher.on('all', (_event, file) => events.push(file));
+        await new Promise(resolve => project.fileWatcher.once('ready', resolve));
+        assert(!events.some(file => file.includes('.narration-stage-')));
+        const temporary = fs.mkdtempSync(path.join(root, '.narration-stage-'));
+        fs.writeFileSync(path.join(temporary, 'story-assets.json'), '{}'); fs.rmSync(temporary, { recursive: true });
+        fs.writeFileSync(source, 'After.'); await reloaded;
+        assert.deepEqual(errors, []);
+        assert(!events.some(file => file.includes('.narration-stage-')));
+    } finally { await project.fileWatcher?.close(); fs.rmSync(root, { recursive: true, force: true }); }
+});
 test('project disposal closes its watcher and disposes files once', () => {
     const { project } = fixture(); let closes = 0, listeners = 0, files = 0;
     project.files = [{ dispose: () => files++ }, { dispose: () => files++ }];

@@ -248,12 +248,11 @@ InkProject.prototype.startFileWatching = function() {
         this.fileWatcher.close();
 
     this.fileWatcher = chokidar.watch(this.mainInk.projectDir, {
-        disableGlobbing: true
+        disableGlobbing: true,
+        ignored: file => /(^|[/\\])\.narration-stage-/.test(file)
     });
 
-    const isInkFile = fileAbsPath => {
-        return fileAbsPath.split(".").pop() == "ink";
-    };
+    const isInkFile = fileAbsPath => path.extname(fileAbsPath) == '.ink';
 
     const tryUpdateSettingsFile = fileAbsPath => {
         const mainInkPath = this.mainInk.absolutePath();
@@ -273,7 +272,7 @@ InkProject.prototype.startFileWatching = function() {
         if (!isInkFile(newlyFoundAbsFilePath)) { return; }
 
         var relPath = path.relative(this.mainInk.projectDir, newlyFoundAbsFilePath);
-        var existingFile = _.find(this.files, f => f.relativePath() == relPath);
+        var existingFile = this.files.find(f => f.relativePath() == relPath);
         if( !existingFile ) {
             console.log("Watch found new file - creating it: "+relPath);
 
@@ -310,7 +309,7 @@ InkProject.prototype.startFileWatching = function() {
         if (!isInkFile(removedAbsFilePath)) { return; }
 
         var relPath = path.relative(this.mainInk.projectDir, removedAbsFilePath);
-        var inkFile = _.find(this.files, f => f.relativePath() == relPath);
+        var inkFile = this.files.find(f => f.relativePath() == relPath);
         if( inkFile ) {
             if (!inkFile.hasUnsavedChanges && inkFile !== this.mainInk) this.removeInkFile(inkFile);
             else inkFile.reconcileDisk().then(() => { if (!this.disposed) this.refreshUnsavedChanges(); });
