@@ -51,7 +51,9 @@ function InkProject(mainInkFilePath) {
 
 InkProject.prototype.createInkFile = function(anyPath, isBrandNew, loadErrorCallback) {
     var inkFile = new InkFile(anyPath || null, this.mainInk, isBrandNew, this.inkMode, {
-        fileChanged: () => { 
+        fileChanged: () => {
+            this.narrationRevision = (this.narrationRevision || 0) + 1;
+            if (this.narrationTask) ipcRenderer.send('narration-cancel');
             // When a file is changed its state may change to have unsaved changes,
             // which should be reflected in the sidebar (unsaved files are bold).
             // Newly added INCLUDE lines get the callback includesChanged, below.
@@ -61,7 +63,14 @@ InkProject.prototype.createInkFile = function(anyPath, isBrandNew, loadErrorCall
 
         persistenceChanged: () => this.notifyPersistenceState(),
 
-        diskLoaded: () => this.scheduleBrowserPreview(),
+        diskLoaded: () => {
+            this.scheduleBrowserPreview();
+            if (this.ready && !this.saveActive) {
+                this.narrationRevision = (this.narrationRevision || 0) + 1;
+                if (this.narrationTask) ipcRenderer.send('narration-cancel');
+                this.generateNarration({ automatic: true }).catch(error => InkProject.events.narrationState?.({ message: error.message, error: true }));
+            }
+        },
 
         // Called when InkFile finds an INCUDE line in the contents of the file
         includesChanged: () => {         
@@ -369,6 +378,7 @@ InkProject.prototype.save = function(afterSaveCallback) {
             if (this.recovery) await this.recovery.saved();
             if (this.browserPreview) this.browserPreview.conflict = false;
             this.scheduleBrowserPreview();
+            if (!this.preparingNarration) this.generateNarration({ automatic: true }).catch(error => InkProject.events.narrationState?.({ message: error.message, error: true }));
         }
         return success;
     };
@@ -453,6 +463,54 @@ InkProject.prototype.buildForWeb = function(sessionId, targetDirectory, template
         title: metadata ? metadata.title : (tags && tags.title || path.basename(targetDirectory))
     });
 }
+
+// Narration uses its own immutable compilation and host-owned recording batch.
+InkProject.prototype.generateNarration = function({ automatic = false } = {}) {
+    if (this.narrationTask) { if (automatic) this.narrationAgain = true; return this.narrationTask; }
+    const run = async () => {
+        const state = await ipcRenderer.invoke('narration-settings');
+        if (automatic && (!state.provider.endpoint || state.policy === 'manual')) return;
+        const { buildStoryMap } = require('./storyMapModel');
+        const files = [this.mainInk, ...this.files.filter(file => file !== this.mainInk)];
+        const nodes = buildStoryMap(files).nodes;
+        if (automatic && !nodes.some(node => node.narration?.voice || node.textBlocks.some(block => block.paragraphs.some(paragraph => paragraph.voice)))) return;
+        if (!automatic) {
+            this.preparingNarration = true;
+            try {
+                require('./inkNarration').ensureNarrationIds(nodes);
+                if (!(await this.save())) throw Error('Save the story successfully before recording.');
+            } finally { this.preparingNarration = false; }
+        }
+        if (this.disposed || !this.mainInk.absolutePath() || this.hasUnsavedChanges) return;
+        const revision = this.narrationRevision || 0;
+        const paths = this.files.map(file => file.absolutePath()).filter(Boolean);
+        let sourceRoot = path.dirname(this.mainInk.absolutePath());
+        for (const filename of paths) while (!WebTemplates.contains(sourceRoot, filename)) sourceRoot = path.dirname(sourceRoot);
+        const updatedFiles = {};
+        for (const file of this.files) updatedFiles[path.relative(sourceRoot, file.absolutePath())] = file.getValue();
+        let compileId;
+        try {
+            await new Promise((resolve, reject) => {
+                compileId = LiveCompiler.exportJson(true, error => error ? reject(Error(error)) : resolve(), {
+                    mainName: path.relative(sourceRoot, this.mainInk.absolutePath()), updatedFiles, isolated: true
+                });
+            });
+            if (this.disposed || revision !== (this.narrationRevision || 0)) return;
+            const result = await ipcRenderer.invoke('narration-generate', { sessionId: compileId, automatic });
+            if (result && !result.canceled && !result.skipped) this.scheduleBrowserPreview();
+            return result;
+        } finally { if (compileId) ipcRenderer.send('release-export', compileId); }
+    };
+    const task = run(); this.narrationTask = task;
+    task.finally(() => {
+        if (this.narrationTask === task) this.narrationTask = null;
+        const again = this.narrationAgain; this.narrationAgain = false;
+        if (again && !this.disposed && !this.hasUnsavedChanges) {
+            this.generateNarration({ automatic: true }).catch(error => InkProject.events.narrationState?.({ message: error.message, error: true }));
+        }
+    }).catch(() => {});
+    return task;
+};
 
 // Save-triggered exports use a private directory and never change publishing preferences.
 InkProject.prototype.scheduleBrowserPreview = function() {
@@ -557,6 +615,7 @@ InkProject.prototype.closeImmediate = function() {
 InkProject.prototype.dispose = function() {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.narrationTask) ipcRenderer.send('narration-cancel');
     this.recovery?.dispose();
     if (this.fileWatcher) {
         this.fileWatcher.removeAllListeners();
@@ -746,6 +805,8 @@ ipcRenderer.on("project-export-for-web", (event, webExport) => {
         InkProject.currentProject.exportForWeb(webExport);
     }
 });
+
+ipcRenderer.on('narration-status', (_event, state) => InkProject.events.narrationState?.(state));
 
 ipcRenderer.on('browser-preview-start', async (event, options) => {
     const project = InkProject.currentProject;

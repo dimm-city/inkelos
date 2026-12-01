@@ -19,7 +19,7 @@ test('story settings keeps artwork, character mappings and voice management with
             await page.addStyleTag({ content: tokens + css });
             await page.addScriptTag({ content: 'var exports = {};' + bundle + ';window.storyMap = exports;' });
             await page.evaluate(() => {
-                const instance = window.storyMap.mountStorySettings(document.querySelector('#story-settings-workspace'), { storyCatalog() { return false; }, storyDefaults() { return false; }, closeStorySettings() {} });
+                const instance = window.storyMap.mountStorySettings(document.querySelector('#story-settings-workspace'), { storyCatalog() { return false; }, storyDefaults() { return false; }, closeStorySettings() {}, narrationSubscribe() { return () => {}; }, async narrationSettings() { return { provider: { endpoint: '', model: '', hasKey: false, rememberKey: true }, policy: 'ask' }; }, async saveNarrationProvider() {}, async setNarrationPolicy() {}, async generateNarration() {} });
                 instance.update({ story: { title: 'A Light for the Clinic', root: { file: {}, filename: 'stories/the-clinic-and-the-lantern.ink', images: {}, ownNarration: {} },
                     savedVoices: ['samantha', 'sadie'], voices: ['samantha', 'sadie'], characters: [{ name: 'The night-shift medic with a long name', voice: 'sadie' }], usedCharacters: [], usedVoices: [], speakers: ['Narrator'] }, error: null });
             });

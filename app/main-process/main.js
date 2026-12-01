@@ -14,6 +14,15 @@ const { registerStoryImageHandlers } = require('./storyImages.js');
 const { registerSourcePersistenceHandlers } = require('./sourcePersistence.js');
 const { registerRecoveryHandlers } = require('./sourceRecovery.js');
 const { createUpdates } = require('./updates.js');
+const { createNarrationProvider } = require('./narrationProvider');
+const { registerNarrationHandlers } = require('./narration');
+const narrationProvider = createNarrationProvider({
+    read: () => ProjectWindow.getViewSettings().narrationProvider,
+    write: value => ProjectWindow.addOrChangeViewSetting('narrationProvider', value),
+    safeStorage: require('electron').safeStorage
+});
+registerNarrationHandlers(ipcMain, { windows: ProjectWindow, compiler: Inklecate, provider: narrationProvider, dialog });
+
 
 const updates = createUpdates({
     app, dialog, translate: text => i18n._(text),

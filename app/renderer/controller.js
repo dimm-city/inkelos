@@ -73,6 +73,7 @@ window.addEventListener('unload', () => {
 });
 
 InkProject.setEvents({
+    narrationState: state => authorStatus.setNarration(state),
     persistenceState: state => { authorStatus.setState(state); previewPane.setDirty(state.dirty); storyMap.refresh(); },
     recoveryAvailable: record => authorStatus.setRecovery(record),
     recoveryError: error => authorStatus.setRecoveryError(error),

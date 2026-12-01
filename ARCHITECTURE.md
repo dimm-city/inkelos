@@ -43,7 +43,7 @@ Use the existing plain JavaScript modules; a framework migration is not required
 - `AuthorStatus` renders file/conflict/recovery state and named decisions, without
   filesystem access. `split.js` owns resize interaction and preferred ratios;
   `ProjectWindow` persists them in the existing user view settings.
-- `webExporter.js` owns web-game generation and story-script updates in the host.
+- `webExporter.js` owns configured web-game/content generation in the host.
   Requests name a completed compiler session; `Inklecate` resolves its artifact
   only for the compiling window and revokes access on release or window teardown.
   Keep template-copy and destination checks in the existing `WebTemplates` module.
@@ -55,10 +55,18 @@ Use the existing plain JavaScript modules; a framework migration is not required
   text draft preserves typing whitespace and paragraph identity while metadata
   stays hidden; source edits still go through the owning `InkDocument`.
   `inkSourceTags.js` shares leading-tag ranges between image and narration forms.
+- `narrationMetadata.js` owns shared runtime voice resolution; the directory
+  template ships the same browser-compatible module. `narration.js` extracts
+  actual emitted lines. `main-process/narration.js` owns authorized compiler
+  artifacts, batch approval/cancellation, staged audio and binding publication.
+  `narrationProvider.js` owns installation-local credentials; UI receives only
+  connection metadata. Projects own recording policy in the existing atomic
+  settings file. Dynamic tags remain source metadata, not baked audio.
 
 This is an incremental boundary, not complete renderer isolation. Legacy renderer
 modules still use Node and Electron. Move a capability behind a narrow host API
 when changing its ownership; do not introduce a generic filesystem IPC API.
+
 
 ## CSS
 

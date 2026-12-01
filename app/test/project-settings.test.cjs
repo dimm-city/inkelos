@@ -132,3 +132,20 @@ test('web export flags and copy globs default simply and preserve explicit choic
     }
     Settings.writeWebExport(main, { include: [] }); assert.deepEqual(Settings.webExport(Settings.read(main), main).include, []);
 });
+
+
+test('narration policy is project-owned, validated and preserves export and unrelated settings', () => {
+    const { main, file } = fixture();
+    assert.deepEqual(Settings.narration({}), { onSave: 'ask' });
+    fs.writeFileSync(file, JSON.stringify({ webExport: { includeTemplate: false, include: [] }, custom: 42 }));
+    Settings.writeNarration(main, { onSave: 'automatic' });
+    assert.equal(Settings.narration(Settings.read(main)).onSave, 'automatic');
+    Settings.writeWebExport(main, { script: 'story.js' });
+    assert.equal(Settings.narration(Settings.read(main)).onSave, 'automatic');
+    assert.equal(Settings.read(main).custom, 42);
+    assert.equal(Settings.webExport(Settings.read(main), main).includeTemplate, false);
+    const before = fs.readFileSync(file, 'utf8');
+    assert.throws(() => Settings.writeNarration(main, { onSave: 'sometimes' }), /onSave/);
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+    Settings.writeNarration(main, { onSave: 'manual' }); assert.equal(Settings.narration(Settings.read(main)).onSave, 'manual');
+});

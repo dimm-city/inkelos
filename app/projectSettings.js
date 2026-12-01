@@ -119,4 +119,17 @@ function writeStoryMap(mainInkPath, positions, presentation) {
     return write(mainInkPath, settings);
 }
 
-module.exports = { filename, read, webExport, writeWebExport, storyMap, storyMapView, writeStoryMap };
+function narration(settings) {
+    const saved = settings.narration;
+    if (saved !== undefined && (!saved || typeof saved !== 'object' || Array.isArray(saved))) throw Error('narration must contain a JSON object.');
+    const onSave = saved?.onSave === undefined ? 'ask' : saved.onSave;
+    if (!['manual', 'ask', 'automatic'].includes(onSave)) throw Error('narration.onSave must be manual, ask or automatic.');
+    return { onSave };
+}
+function writeNarration(mainInkPath, value) {
+    const settings = read(mainInkPath);
+    settings.narration = { ...settings.narration, ...value }; narration(settings);
+    return write(mainInkPath, settings);
+}
+
+module.exports = { narration, writeNarration, filename, read, webExport, writeWebExport, storyMap, storyMapView, writeStoryMap };

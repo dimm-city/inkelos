@@ -156,6 +156,14 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
             catch (failure) { error = failure.message; render(); }
             return false;
         },
+        narrationSettings: () => require('electron').ipcRenderer.invoke('narration-settings'),
+        saveNarrationProvider: value => require('electron').ipcRenderer.invoke('narration-provider-save', value),
+        setNarrationPolicy: value => require('electron').ipcRenderer.invoke('narration-policy-save', value),
+        generateNarration: () => project.generateNarration(),
+        narrationSubscribe(listener) {
+            const ipc = require('electron').ipcRenderer, callback = (_event, value) => listener(value);
+            ipc.on('narration-status', callback); return () => ipc.removeListener('narration-status', callback);
+        },
         storyError(message) { error = message; render(); },
         showStorySettings, closeStorySettings,
         toggleNode(id) {

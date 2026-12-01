@@ -1,4 +1,5 @@
 <script>
+    import NarrationSettings from './NarrationSettings.svelte';
     import ImageProperties from './ImageProperties.svelte';
     let { model, api } = $props();
     const story = $derived($model.story);
@@ -50,7 +51,8 @@
                 <p class="hint">Voice changes require audio regeneration before publishing.</p>
             </div>
         </section>
-        <p class="source-note">Stored in the main story: <code>{story.root.filename}</code></p>
+        {#key story.root.file}<NarrationSettings {api} />{/key}
+        <p class="source-note">Voice and artwork tags in: <code>{story.root.filename}</code></p>
     {/if}
 </section>
 <style>
