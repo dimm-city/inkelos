@@ -20,7 +20,7 @@
     "app/renderer/navView.js": 63.43,
     "app/renderer/storyMapModel.js": 76.27,
     "app/renderer/storyMapView.js": 75.11,
-    "app/test/e2e/author-workflow.e2e.cjs": 79.37,
+    "app/test/e2e/author-workflow.e2e.cjs": 79.3,
     "app/test/e2e/story-map.e2e.cjs": 62.73,
     "app/test/ink-editor-hardening.test.cjs": 60.78,
     "app/test/ink-editor.test.cjs": 61.28,

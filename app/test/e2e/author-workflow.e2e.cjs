@@ -5,6 +5,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const vm = require('node:vm');
 const { Story } = require('inkjs');
+const { waitForStoryRecording } = require('./story-assets.cjs');
 const { _electron, chromium } = require('playwright-core');
 
 const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
@@ -757,7 +758,8 @@ describe('packaged and development author workflows', function() {
             await settings.getByText('Speech connection saved on this computer.', { exact: true }).waitFor();
             const generate = settings.getByRole('button', { name: 'Generate / update audio', exact: true });
             await generate.click();
-            await page.waitForFunction(folder => { try { return Object.keys(JSON.parse(require('fs').readFileSync(folder + '/story-assets.json')).audio).length === 2; } catch { return false; } }, projectDir);
+            await waitForStoryRecording(page, projectDir, 'medic', 'Bring the supplies.');
+            assert.equal(Object.keys(JSON.parse(await fs.readFile(path.join(projectDir, 'story-assets.json'), 'utf8')).audio).length, 2);
             assert.deepEqual(calls.map(call => [call.input, call.voice]), [['Hello.', 'samantha'], ['Bring the supplies.', 'sadie']]);
             assert(calls.every(call => call.authorization === 'Bearer local-test-secret' && call.response_format === 'wav'));
             await generate.click(); await settings.getByText('0 clips recorded · 1 dynamic line', { exact: true }).waitFor(); assert.equal(calls.length, 2);
@@ -775,13 +777,13 @@ describe('packaged and development author workflows', function() {
             await settings.getByRole('button', { name: '← Back to editor', exact: true }).click(); await save();
             await page.locator('.author-narration-message').filter({ hasText: 'Recording postponed.' }).waitFor(); assert.equal(calls.length, 2);
             await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 0 }); });
-            await save(); await page.waitForFunction(folder => JSON.parse(require('fs').readFileSync(folder + '/story-assets.json')).audio.greeting.text === 'Welcome.', projectDir); assert.equal(calls.length, 3);
+            await save(); await waitForStoryRecording(page, projectDir, 'greeting', 'Welcome.'); assert.equal(calls.length, 3);
             await openSettings(); await settings.getByLabel('Narration update policy').selectOption('automatic');
             await settings.getByRole('button', { name: '← Back to editor', exact: true }).click();
             await setValue(chapter.replace('Hello.', 'Welcome.').replace('Bring the supplies.', 'Bring the medicine.')); await save();
-            await page.waitForFunction(folder => JSON.parse(require('fs').readFileSync(folder + '/story-assets.json')).audio.medic.text === 'Bring the medicine.', projectDir); assert.equal(calls.length, 4); assert.equal(calls.at(-1).voice, 'sadie');
+            await waitForStoryRecording(page, projectDir, 'medic', 'Bring the medicine.'); assert.equal(calls.length, 4); assert.equal(calls.at(-1).voice, 'sadie');
             await fs.writeFile(path.join(projectDir, 'chapter.ink'), chapter.replace('Hello.', 'Welcome.').replace('Bring the supplies.', 'Bring the bandages.'));
-            await page.waitForFunction(folder => JSON.parse(require('fs').readFileSync(folder + '/story-assets.json')).audio.medic.text === 'Bring the bandages.', projectDir);
+            await waitForStoryRecording(page, projectDir, 'medic', 'Bring the bandages.');
             assert.equal(calls.length, 5); assert.equal(calls.at(-1).voice, 'sadie');
             await webAction('.web-template', null, 'web-template');
             const chooser = page.locator('#web-template-chooser'); await chooser.waitFor({ state: 'visible' });
