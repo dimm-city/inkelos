@@ -20,16 +20,15 @@ function read(mainInkPath) {
 }
 
 function webExport(settings, mainInkPath) {
-    const result = { includeData: true, includeTemplate: true, include: ['media/**'] };
+    const result = { includeTemplate: true, include: ['media/**'] };
     const saved = settings.webExport;
     if( saved === undefined ) return result;
     if( !saved || typeof saved != 'object' || Array.isArray(saved) ) {
         throw new Error('webExport must contain a JSON object.');
     }
-    for (const key of ['includeData', 'includeTemplate']) {
-        if (saved[key] === undefined) continue;
-        if (typeof saved[key] !== 'boolean') throw new Error(`webExport.${key} must be a boolean.`);
-        result[key] = saved[key];
+    if (saved.includeTemplate !== undefined) {
+        if (typeof saved.includeTemplate !== 'boolean') throw new Error('webExport.includeTemplate must be a boolean.');
+        result.includeTemplate = saved.includeTemplate;
     }
     if (saved.include !== undefined) {
         if (!Array.isArray(saved.include) || saved.include.some(pattern => typeof pattern !== 'string' || !pattern.trim() ||

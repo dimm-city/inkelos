@@ -138,11 +138,11 @@ test('closing a healthy renderer still asks the project about unsaved work', asy
 
 test('Save As retains export inclusion settings while resetting the old destination', () => {
     const { root, win, handlers } = fixture();
-    win.webExport = { template: null, includeData: false, includeTemplate: false, include: [], directory: '/old', script: 'old.js' };
+    win.webExport = { template: null, includeTemplate: false, include: [], directory: '/old', script: 'old.js' };
     const target = path.join(root, 'renamed.ink');
     handlers.get('main-file-saved')({ sender: {} }, target);
-    assert.equal(win.webExport.includeData, false); assert.equal(win.webExport.includeTemplate, false);
+    assert.equal(win.webExport.includeTemplate, false);
     assert.deepEqual(Array.from(win.webExport.include), []); assert.equal(win.webExport.directory, null);
     const saved = Settings.webExport(Settings.read(target), target);
-    assert.equal(saved.includeData, false); assert.equal(saved.includeTemplate, false); assert.deepEqual(saved.include, []);
+    assert.equal(saved.includeTemplate, false); assert.deepEqual(saved.include, []);
 });

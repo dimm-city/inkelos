@@ -205,11 +205,6 @@ app.on('ready', function () {
             const win = ProjectWindow.focused();
             if( win ) win.openExportedGame();
         },
-        exportJSOnly: () => {
-            if( inkJSNeedsUpdating() ) return;
-            var win = ProjectWindow.focused();
-            if (win) win.exportJSOnly();
-        },
         toggleTags: (item, focusedWindow, event) => {
             focusedWindow.webContents.send("set-tags-visible", item.checked);
         },

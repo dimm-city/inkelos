@@ -19,10 +19,10 @@ test('web preferences preserve authored settings and portable project paths', fu
     const { root, main, file } = fixture();
     const existing = { customInkSnippets: [{ name: 'Example', ink: 'Text' }], instructionPrefix: '>>>', extra: 42, webExport: { authorOption: true } };
     fs.writeFileSync(file, JSON.stringify(existing));
-    const value = { includeData: true, includeTemplate: true, include: ['media/**'], template: path.join(root, 'template'), directory: path.join(root, 'web'), script: 'story.js' };
+    const value = { includeTemplate: true, include: ['media/**'], template: path.join(root, 'template'), directory: path.join(root, 'web'), script: 'story.js' };
     Settings.writeWebExport(main, value);
     const saved = Settings.read(main);
-    assert.deepEqual(saved, { ...existing, webExport: { authorOption: true, includeData: true, includeTemplate: true, include: ['media/**'], template: 'template', directory: 'web', script: 'story.js' } });
+    assert.deepEqual(saved, { ...existing, webExport: { authorOption: true, includeTemplate: true, include: ['media/**'], template: 'template', directory: 'web', script: 'story.js' } });
     assert.deepEqual(Settings.webExport(saved, main), value);
     const previousDirectory = process.cwd();
     fs.mkdirSync(path.join(root, 'nested'));
@@ -76,7 +76,7 @@ test('read-only and symlinked settings preserve the existing bytes', function() 
 test('missing settings reset preferences and invalid web targets are rejected', function() {
     const { main, file } = fixture();
     assert.deepEqual(Settings.read(main), {});
-    assert.deepEqual(Settings.webExport({}, main), { includeData: true, includeTemplate: true, include: ['media/**'] });
+    assert.deepEqual(Settings.webExport({}, main), { includeTemplate: true, include: ['media/**'] });
     for (const webExport of [null, [], { template: 123 }, { directory: '' }, { script: '../story.js' }, { script: 'index.html' }]) {
         assert.throws(() => Settings.webExport({ webExport }, main));
     }
@@ -117,16 +117,16 @@ test('Story Map presentation survives layout/export updates and rejects invalid 
 
 test('web export flags and copy globs default simply and preserve explicit choices', () => {
     const { main, file } = fixture();
-    const defaults = { includeData: true, includeTemplate: true, include: ['media/**'] };
+    const defaults = { includeTemplate: true, include: ['media/**'] };
     assert.deepEqual(Settings.webExport({}, main), defaults);
     fs.writeFileSync(file, JSON.stringify({ extra: 42, storyMap: { positions: {} }, webExport: { custom: true } }));
-    const value = { includeData: false, includeTemplate: false, include: ['audio/**', 'story-assets.json'] };
+    const value = { includeTemplate: false, include: ['audio/**', 'story-assets.json'] };
     Settings.writeWebExport(main, value); Settings.writeWebExport(main, { template: null });
     const saved = Settings.read(main);
     assert.deepEqual(Settings.webExport(saved, main), { ...value, template: null });
     assert.equal(saved.extra, 42); assert.deepEqual(saved.storyMap, { positions: {} }); assert.equal(saved.webExport.custom, true);
     const previous = fs.readFileSync(file, 'utf8');
-    for (const invalid of [{ includeData: 'false' }, { includeTemplate: null }, { include: 'media/**' }, { include: [1] }, { include: ['../private/**'] }]) {
+    for (const invalid of [{ includeTemplate: null }, { include: 'media/**' }, { include: [1] }, { include: ['../private/**'] }]) {
         assert.throws(() => Settings.writeWebExport(main, invalid));
         assert.equal(fs.readFileSync(file, 'utf8'), previous);
     }

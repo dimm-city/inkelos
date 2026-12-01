@@ -26,8 +26,7 @@ function rendererExporter(root, filename = 'chapter.ink', title = 'A title $& <c
     project.mainInk = { filename: () => filename, symbols: { globalDictionaryStyleTags: title ? { title } : null } };
     return {
         project,
-        build: (target, template, metadata) => project.buildForWeb('completed', target, template, metadata),
-        update: target => project.convertJSONToJS('completed', target)
+        build: (target, template, metadata) => project.buildForWeb('completed', target, template, metadata)
     };
 }
 async function fixture(run) {
@@ -74,13 +73,6 @@ test('web export rejects generated-file and asset destination symlinks before mo
         assert.equal(await fs.promises.readFile(unrelated, 'utf8'), 'original');
     }
 }));
-test('story update preserves the wrapper and reports missing compiled input', () => fixture(async ({ root, exporter }) => {
-    const target = path.join(root, 'existing.js'); await fs.promises.writeFile(target, 'old');
-    await exporter.update(target);
-    assert.equal(await fs.promises.readFile(target, 'utf8'), 'var storyContent = {"inkVersion":21,"root":["^Café"]}\n;');
-    await fs.promises.unlink(path.join(root, 'compiled.json'));
-    await assert.rejects(exporter.update(target), /ENOENT/);
-}));
 test('native JSON export keeps its exact content and releases its compiler grant on completion or cancellation', () => fixture(async ({ root }) => {
     const sent = []; let callback, canceled = false;
     const { project } = rendererExporter(root, 'chapter.ink', null, {
@@ -95,19 +87,17 @@ test('native JSON export keeps its exact content and releases its compiler grant
     assert.deepEqual(sent, [['release-export', 'compiled-session'], ['release-export', 'compiled-session']]);
 }));
 
-test('web export without data skips compilation and does not release a nonexistent grant', async () => {
-    const source = path.join(__dirname, '../renderer/inkProject.js'), realRequire = createRequire(source);
-    let compiled = false; const sent = [], built = [];
-    const context = { exports: {}, console, __dirname: path.dirname(source), setTimeout, clearTimeout, require(name) {
-        if (name === 'electron') return { ipcRenderer: { on() {}, send: (...args) => sent.push(args), invoke: async name => name === 'showOpenDialog' ? { canceled: false, filePaths: ['/chosen'] } : undefined } };
-        if (name === './i18n.js') return { _: value => value };
-        if (name === './liveCompiler.js') return { LiveCompiler: { exportJson() { compiled = true; } } };
-        if (['./editorView.js', './navView.js', './playerView.js', './inkFile.js'].includes(name)) return {};
-        return realRequire(name);
-    } };
-    vm.runInNewContext(fs.readFileSync(source, 'utf8'), context, { filename: source });
-    const project = Object.create(context.exports.InkProject.prototype); project.ready = true; project.mainInk = {};
+test('web export always compiles and releases its grant', () => fixture(async ({ root }) => {
+    const sent = [], built = []; let callback;
+    const { project } = rendererExporter(root, 'chapter.ink', null, {
+        compiler: { exportJson(compatible, done) { assert.equal(compatible, true); callback = done; return 'compiled-session'; } },
+        ipc: { send: (...args) => sent.push(args), invoke: async name => name === 'showOpenDialog' ? { canceled: false, filePaths: [path.join(root, 'site')] } : undefined }
+    });
+    project.ready = true;
     project.buildForWeb = async (...args) => { built.push(args); return 'story.js'; };
-    await project.export('web', { includeData: false });
-    assert.equal(compiled, false); assert.equal(built.length, 1); assert.equal(built[0][1], '/chosen'); assert.deepEqual(sent, []);
-});
+    project.export('web', { includeData: false, includeTemplate: false });
+    assert.equal(typeof callback, 'function');
+    await callback(null, path.join(root, 'compiled.json'));
+    assert.equal(built[0][0], 'compiled-session');
+    assert.deepEqual(sent, [['release-export', 'compiled-session']]);
+}));

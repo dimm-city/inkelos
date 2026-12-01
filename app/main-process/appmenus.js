@@ -222,6 +222,7 @@ function refresh() {
                 },
                 {
                     label: i18n._('Export for web...'),
+                    accelerator: 'CmdOrCtrl+Alt+S',
                     enabled: callbacks.isFocusedWindow,
                     click: callbacks.exportForWeb
                 },
@@ -236,12 +237,6 @@ function refresh() {
                     accelerator: 'CmdOrCtrl+Shift+S',
                     enabled: callbacks.isFocusedWindow,
                     click: callbacks.exportJson
-                },
-                {
-                    label: i18n._('Export story content only...'),
-                    accelerator: 'CmdOrCtrl+Alt+S',
-                    enabled: callbacks.isFocusedWindow,
-                    click: callbacks.exportJSOnly
                 },
                 {
                     type: 'separator'

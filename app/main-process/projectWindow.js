@@ -238,10 +238,6 @@ ProjectWindow.prototype.exportForWeb = function() {
     this.browserWindow.webContents.send('project-export-for-web', this.webExport);
 }
 
-ProjectWindow.prototype.exportJSOnly = function() {
-    this.browserWindow.webContents.send('project-export-js-only', this.webExport);
-}
-
 ProjectWindow.prototype.openExportedGame = async function() {
     const file = this.webExport.directory && path.join(this.webExport.directory, 'index.html');
     try {

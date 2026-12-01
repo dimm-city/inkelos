@@ -602,7 +602,7 @@ describe('packaged and development author workflows', function() {
         if (process.env.INKY_TEST_ARTIFACTS) await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'paragraph-voices.png') });
     });
 
-    it('uses saved flags and globs to export site data without requiring a template', async function() {
+    it('uses saved template setting and globs to export site data without requiring a template', async function() {
         await fs.mkdir(path.join(projectDir, 'media'));
         await fs.writeFile(path.join(projectDir, 'media/public.txt'), 'copied as-is');
         const settings = path.join(projectDir, 'story.settings.json');
@@ -617,17 +617,27 @@ describe('packaged and development author workflows', function() {
         assert.equal(await fs.readFile(path.join(output, 'media/public.txt'), 'utf8'), 'copied as-is');
         await page.waitForFunction(filename => JSON.parse(require('fs').readFileSync(filename)).webExport.directory === 'site', settings);
         const saved = JSON.parse(await fs.readFile(settings, 'utf8'));
+        const menuState = await app.evaluate(({ Menu }) => {
+            const items = Menu.getApplicationMenu().items.flatMap(item => item.submenu?.items || []);
+            return {
+                openEnabled: items.find(item => item.label === 'Open exported game').enabled,
+                shortcut: items.find(item => item.label === 'Export for web...').accelerator,
+                oldAction: items.some(item => item.label === 'Export story content only...')
+            };
+        });
+        assert.deepEqual(menuState, { openEnabled: false, shortcut: 'CmdOrCtrl+Alt+S', oldAction: false });
         assert.equal(saved.extra, 42); assert.equal(saved.webExport.includeTemplate, false);
         assert.deepEqual(saved.webExport.include, ['media/**']);
         const data = await fs.readFile(path.join(output, 'story.js'));
-        saved.webExport = { ...saved.webExport, template: null, includeData: false, includeTemplate: true, include: [] };
+        saved.webExport = { ...saved.webExport, template: null, includeTemplate: true, include: [] };
         await fs.writeFile(settings, JSON.stringify(saved));
         await page.evaluate(filename => require('electron').ipcRenderer.send('project-settings-needs-reload', filename), path.join(projectDir, 'story.ink'));
         await page.waitForFunction(() => document.querySelector('.web-template').textContent.includes('Classic'));
-        await setValue('-> missing_target\n');
-        await menu('Export for web...');
+        await setValue('Updated story content.\n-> END\n');
+        await webAction('.web-export', 'Export for web...');
         await page.waitForFunction(directory => require('fs').existsSync(directory + '/index.html'), output);
-        assert.deepEqual(await fs.readFile(path.join(output, 'story.js')), data, 'Template-only export preserves existing compiled data');
+        assert.notDeepEqual(await fs.readFile(path.join(output, 'story.js')), data, 'Every export updates compiled data');
+        assert.equal(await fs.readFile(path.join(output, 'media/public.txt'), 'utf8'), 'copied as-is', 'An empty include list preserves destination assets');
     });
 
     it('imports a template, exports a playable game and hot updates preserve the game and browser tab', async function() {
@@ -661,9 +671,14 @@ describe('packaged and development author workflows', function() {
         assert.equal(jsonStory.ContinueMaximally().trim(), 'A lantern glows.');
         jsonStory.ChooseChoiceIndex(0); assert.equal(jsonStory.ContinueMaximally().trim(), 'Coins: 7.');
         const scriptTarget = path.join(output, 'story.js');
+        const settingsPath = path.join(projectDir, 'story.settings.json');
+        const settings = JSON.parse(await fs.readFile(settingsPath, 'utf8'));
+        settings.webExport.includeTemplate = false;
+        await fs.writeFile(settingsPath, JSON.stringify(settings));
+        await page.evaluate(filename => require('electron').ipcRenderer.send('project-settings-needs-reload', filename), path.join(projectDir, 'story.ink'));
+        await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, output);
         await fs.writeFile(scriptTarget, '// previous export');
-        await app.evaluate((_, file) => { global.inkyTestPicker = { canceled: false, filePaths: [file] }; }, scriptTarget);
-        await menu('Export story content only...');
+        await menu('Export for web...');
         await page.waitForFunction(file => {
             try { return require('fs').readFileSync(file, 'utf8').startsWith('var storyContent = {'); } catch { return false; }
         }, scriptTarget);

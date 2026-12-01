@@ -385,8 +385,7 @@ InkProject.prototype.export = function(exportType, webExport = {}) {
         alert(i18n._('Project not quite fully loaded! Please try exporting again in a couple of seconds...'));
         return;
     }
-    let compileId;
-    const exportCompiled = async (err, compiledJsonTempPath) => {
+    const compileId = LiveCompiler.exportJson(exportType != 'json', async (err, compiledJsonTempPath) => {
         if( err ) { alert(`${i18n._('Could not export:')} ${err}`); return; }
         try {
             let target;
@@ -402,18 +401,6 @@ InkProject.prototype.export = function(exportType, webExport = {}) {
                 const template = webExport.template || null;
                 const script = await this.buildForWeb(compileId, target, template);
                 await ipcRenderer.invoke('web-export-complete', target, script);
-            } else if( exportType == 'js' ) {
-                const result = await ipcRenderer.invoke('showOpenDialog', {
-                    title: i18n._('Choose the existing story script to update'),
-                    buttonLabel: i18n._('Update story content'),
-                    defaultPath: webExport.directory && webExport.script
-                        ? path.join(webExport.directory, webExport.script) : this.mainInk.projectDir,
-                    properties: ['openFile'],
-                    filters: [{ name: i18n._('JavaScript files'), extensions: ['js'] }]
-                });
-                if( result.canceled ) return;
-                target = result.filePaths[0];
-                await this.convertJSONToJS(compileId, target);
             } else {
                 const result = await ipcRenderer.invoke('showSaveDialog', {
                     defaultPath: this.defaultJSONExportPath || (this.mainInk.absolutePath() || 'Untitled.ink').replace(/\.ink$/, '') + '.json',
@@ -428,11 +415,9 @@ InkProject.prototype.export = function(exportType, webExport = {}) {
         } catch(error) {
             alert(`${i18n._('Could not export:')} ${error.message}`);
         } finally {
-            if (compileId) ipcRenderer.send('release-export', compileId);
+            ipcRenderer.send('release-export', compileId);
         }
-    };
-    if (exportType === 'web' && webExport.includeData === false) return exportCompiled(null);
-    compileId = LiveCompiler.exportJson(exportType != 'json', exportCompiled);
+    });
 }
 
 InkProject.prototype.exportJson = function() {
@@ -441,10 +426,6 @@ InkProject.prototype.exportJson = function() {
 
 InkProject.prototype.exportForWeb = function(webExport) {
     this.export('web', webExport);
-}
-
-InkProject.prototype.exportJSOnly = function(webExport) {
-    this.export('js', webExport);
 }
 
 InkProject.prototype.jsFilename = function() {
@@ -462,10 +443,6 @@ InkProject.prototype.jsFilename = function() {
     }
 
     return jsContentFilename;
-}
-
-InkProject.prototype.convertJSONToJS = function(sessionId, targetJSPath) {
-    return ipcRenderer.invoke('update-web-story', { sessionId, target: targetJSPath });
 }
 
 InkProject.prototype.buildForWeb = function(sessionId, targetDirectory, templateDirectory = null, metadata = null) {
@@ -767,12 +744,6 @@ ipcRenderer.on("project-export", (event) => {
 ipcRenderer.on("project-export-for-web", (event, webExport) => {
     if( InkProject.currentProject ) {
         InkProject.currentProject.exportForWeb(webExport);
-    }
-});
-
-ipcRenderer.on("project-export-js-only", (event, webExport) => {
-    if( InkProject.currentProject ) {
-        InkProject.currentProject.exportJSOnly(webExport);
     }
 });
 
