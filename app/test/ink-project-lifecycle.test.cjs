@@ -33,7 +33,7 @@ test('real source watching skips narration staging trees and still reloads edite
     this.timeout(10000);
     const os = require('node:os'), chokidar = require('chokidar');
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inkelos-watch-')), source = path.join(root, 'story.ink');
-    const stage = path.join(root, '.narration-stage-existing'), errors = [];
+    const stage = path.join(root, '.narration-stage-existing'), errors = [], events = [];
     fs.mkdirSync(stage); fs.writeFileSync(path.join(stage, 'story-assets.json'), '{}'); fs.writeFileSync(source, 'Before.');
     const { project } = fixture(2, (directory, options) => chokidar.watch(directory, options));
     let changed;
@@ -42,13 +42,14 @@ test('real source watching skips narration staging trees and still reloads edite
     project.files = [project.mainInk]; project.refreshUnsavedChanges = () => {}; project.scheduleBrowserPreview = () => {};
     try {
         project.startFileWatching(); project.fileWatcher.on('error', error => errors.push(error));
+        project.fileWatcher.on('all', (_event, file) => events.push(file));
         await new Promise(resolve => project.fileWatcher.once('ready', resolve));
-        assert(!Object.keys(project.fileWatcher.getWatched()).some(directory => directory.includes('.narration-stage-')));
+        assert(!events.some(file => file.includes('.narration-stage-')));
         const temporary = fs.mkdtempSync(path.join(root, '.narration-stage-'));
         fs.writeFileSync(path.join(temporary, 'story-assets.json'), '{}'); fs.rmSync(temporary, { recursive: true });
         fs.writeFileSync(source, 'After.'); await reloaded;
         assert.deepEqual(errors, []);
-        assert(!Object.keys(project.fileWatcher.getWatched()).some(directory => directory.includes('.narration-stage-')));
+        assert(!events.some(file => file.includes('.narration-stage-')));
     } finally { await project.fileWatcher?.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 test('project disposal closes its watcher and disposes files once', () => {
