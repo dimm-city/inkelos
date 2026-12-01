@@ -99,3 +99,13 @@ test('obsolete preview toggle is not an exposed action', async () => {
     await assert.rejects(f.actions.fromRenderer(f.event, 'toggleBrowserPreview'), /Unknown web action/);
     assert.equal(f.actions.toggleBrowserPreview, undefined);
 });
+
+test('the media toggle uses the owning project and rejects subframes and other windows', async () => {
+    const f = fixture(), changes = [];
+    f.win.setIncludeMedia = value => changes.push(value);
+    await f.actions.fromRenderer(f.event, 'setIncludeMedia', false);
+    await f.actions.fromRenderer(f.event, 'setIncludeMedia', true);
+    await assert.rejects(f.actions.fromRenderer({ ...f.event, senderFrame: {} }, 'setIncludeMedia', false), /main frame|project window/);
+    await assert.rejects(f.actions.fromRenderer({ sender: {}, senderFrame: {} }, 'setIncludeMedia', false), /project window/);
+    assert.deepEqual(changes, [false, true]);
+});

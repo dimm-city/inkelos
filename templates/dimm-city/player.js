@@ -72,6 +72,7 @@
     });
   }
   function configureVoice(line, autoplay) {
+    if (line.narration === 'dynamic') { ui['voice-controls'].hidden = true; return; }
     const record = recordings[line.id];
     ui['voice-controls'].hidden = !record;
     if (!record) {
@@ -338,6 +339,7 @@
       for (const line of updated) {
         const image = contract.tags(line.tags).image;
         if (image) imageSource(image);
+        if (line.narration === 'dynamic') continue;
         const record = recordings[line.id];
         if (record && !matchesRecording(line, record)) throw new Error(`Narration no longer matches ${line.id}. Rebuild the recordings.`);
         if (!record && game.narrationCoverage === 'complete' && line.text) throw new Error(`Missing narration for ${line.id || 'an untagged line'}.`);

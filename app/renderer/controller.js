@@ -59,7 +59,7 @@ const webControls = connectWebControls({ setWebState(state) {
     openBrowserPreview: () => ipc.invoke('web-action', 'openBrowserPreview'),
     exportForWeb: () => ipc.invoke('web-action', 'exportForWeb'),
     onState(listener) {
-        const handler = (event, state) => listener(state);
+        const handler = (event, state) => { listener(state); storyMap.setIncludeMedia(state.includeMedia); };
         ipc.on('web-state', handler);
         return () => ipc.removeListener('web-state', handler);
     }
@@ -73,6 +73,7 @@ window.addEventListener('unload', () => {
 });
 
 InkProject.setEvents({
+    narrationState: state => authorStatus.setNarration(state),
     persistenceState: state => { authorStatus.setState(state); previewPane.setDirty(state.dirty); storyMap.refresh(); },
     recoveryAvailable: record => authorStatus.setRecovery(record),
     recoveryError: error => authorStatus.setRecoveryError(error),

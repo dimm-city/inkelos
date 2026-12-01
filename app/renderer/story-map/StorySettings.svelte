@@ -1,8 +1,17 @@
 <script>
+    import NarrationSettings from './NarrationSettings.svelte';
     import ImageProperties from './ImageProperties.svelte';
     let { model, api } = $props();
     const story = $derived($model.story);
     let addingVoice = $state(false), addingCharacter = $state(false), voicesExpanded = $state(false), voice = $state(''), character = $state('');
+    let savingExport = $state(false);
+    async function setIncludeMedia(event) {
+        const input = event.currentTarget, include = input.checked;
+        savingExport = true;
+        try { await api.setIncludeMedia(include); }
+        catch (failure) { input.checked = $model.includeMedia ?? true; api.storyError(failure.message); }
+        finally { savingExport = false; }
+    }
     let previousFile;
     $effect(() => { if (story?.root.file !== previousFile) { previousFile = story?.root.file; addingVoice = addingCharacter = voicesExpanded = false; voice = character = ''; } });
     const rows = $derived(story ? [...story.characters, ...story.usedCharacters.filter(name => name !== 'Narrator' && !story.characters.some(value => value.name === name)).map(name => ({ name, voice: '' }))] : []);
@@ -50,7 +59,15 @@
                 <p class="hint">Voice changes require audio regeneration before publishing.</p>
             </div>
         </section>
-        <p class="source-note">Stored in the main story: <code>{story.root.filename}</code></p>
+        <section class="settings-group" aria-labelledby="export-heading">
+            <h2 id="export-heading">Web export</h2>
+            <div class="group-body">
+                <label class="export-media"><input type="checkbox" checked={$model.includeMedia ?? true} disabled={savingExport} onchange={setIncludeMedia} /><span><strong>Include story media</strong><small>Copy files in the story’s media folder when exporting.</small></span></label>
+                <p class="hint">Controls <code>media/**</code> in the export patterns. Other patterns are preserved. When off, media must already be present at the destination; existing files are left in place.</p>
+            </div>
+        </section>
+        {#key story.root.file}<NarrationSettings {api} />{/key}
+        <p class="source-note">Voice and artwork tags in: <code>{story.root.filename}</code></p>
     {/if}
 </section>
 <style>
@@ -60,6 +77,7 @@
     h1 { margin: 0; font-size: 23px; } h2 { margin: 0; padding: 12px 16px; background: var(--ui-raised); border-bottom: 1px solid var(--ui-border); font-size: 15px; } h3 { margin: 0; font-size: 13px; }
     p { margin: 0; } .eyebrow { color: var(--ui-muted); font-size: 10px; letter-spacing: .07em; text-transform: uppercase; } .scope { color: var(--ui-muted); font-size: 12px; margin-top: 5px; overflow-wrap: anywhere; }
     .settings-group { border: 1px solid var(--ui-border); border-radius: 7px; margin-bottom: 20px; overflow: hidden; background: var(--ui-surface); } .group-body { padding: 16px; }
+    .export-media { flex-direction: row; align-items: start; gap: 9px; } .export-media input { flex: 0 0 auto; min-height: auto; margin: 3px 0 0; }
     .default-voice { display: grid; grid-template-columns: minmax(0,1fr) minmax(140px,42%); gap: 12px; align-items: center; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--ui-border); }
     small { display: block; color: var(--ui-muted); font-size: 11px; font-weight: 400; } .hint, .empty, .source-note { color: var(--ui-muted); font-size: 11px; margin-top: 8px; } .source-note { overflow-wrap: anywhere; }
     .character-row { display: grid; grid-template-columns: minmax(80px,1fr) minmax(130px,1.3fr) 28px; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--ui-border); } .character-row strong { overflow-wrap: anywhere; }

@@ -44,10 +44,25 @@ character mapping → story default. Character assignment inherits from paragrap
 to stitch, knot, then story (normally Narrator). **Advanced narration** in Story
 settings exposes the less common story-wide default character.
 
-These controls assign metadata. They do not contact a service, validate provider
-voice availability or synthesize speech. Generate and validate audio separately
-after changing text, characters or voices. Changing a selected voice invalidates
-its old recording even when the words are unchanged.
+These controls assign metadata; choosing a voice alone does not contact a provider.
+Use **Narration audio** below to configure a local speech connection, generate
+recordings, and choose whether saves record automatically or ask for approval.
+Changing a selected voice invalidates its old recording even when the words are
+unchanged. See the [narration guide](narration.md) for setup, output files, export
+and dynamic text.
+
+## Web export
+
+**Include story media** controls whether `media/**` is in this project's export
+patterns. It starts enabled for new projects and projects without saved patterns.
+Turn it off when the destination already has the artwork. Re-exporting then leaves
+existing destination media alone. Other patterns, including narration audio, are
+unchanged. The choice is saved in `<main-story>.settings.json`; untitled stories
+keep it for the session and save it with the first source save.
+
+This checkbox controls the exact `media/**` pattern. Other custom patterns can
+still select media files. See [export settings](../templates/README.md) for advanced
+patterns and exports without a player template.
 
 ## Source and save behavior
 
@@ -84,7 +99,7 @@ to affected prose across loaded files. Existing IDs remain unchanged. Catalog-on
 voice additions do not alter paragraph assignments. Multi-file edits retain each
 file's own undo history; they are not one project-wide undo transaction.
 
-Use the matching current narration CLI and a player that supports these tags.
+Use a player that supports these tags; audio generation is available directly in Inkelos.
 The bundled Dimm City player supports character mappings. Existing editable
 template copies are preserved on app updates: import a fresh template ZIP from
 the release, or regenerate your project template with the updated Ink skill.

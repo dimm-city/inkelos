@@ -21,6 +21,7 @@
         <label>{block ? 'Character' : 'Default character'}<select aria-label={block ? 'Paragraph character' : 'Default character'} value={own.speaker || ''} disabled={!!block && !paragraph} onchange={event => change(event, 'speaker')}><option value="">Use {block ? 'section' : 'parent'} character — {parentCharacter}</option>{#each options.speakers as name}<option value={name}>{name}</option>{/each}</select></label>
         <label>{block ? 'Voice' : 'Voice override'}<select aria-label={block ? 'Paragraph voice' : 'Default voice'} value={own.voice || ''} disabled={!!block && !paragraph} onchange={event => change(event, 'voice')}><option value="">{voiceLabel}</option>{#each options.voices as voice}<option value={voice}>{voice}</option>{/each}</select></label>
     </div>
+    {#if block}<label class="dynamic-mode"><input type="checkbox" aria-label="Generate narration during playback" checked={own.narration === 'dynamic'} disabled={!paragraph} onchange={event => { const changed = api.paragraphNarration(block, paragraph.index, { narration: event.currentTarget.checked ? 'dynamic' : null }); if (!changed) event.currentTarget.checked = own.narration === 'dynamic'; }} />Generate during playback<span>Dynamic text · Future player support</span></label>{/if}
     <p class="narration-hint">{own.voice ? 'Explicit voice override' : automatic.voiceOrigin || 'Inherited voice'}{automatic.voice || own.voice ? ' · ' + (own.voice || automatic.voice) : ' · No voice assigned'}</p>
 {/snippet}
 <section class:paragraph-controls={!!block} class="narration-controls" aria-label={block ? 'Paragraph narration' : 'Narration defaults'}>
@@ -37,6 +38,7 @@
     .narration-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
     select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 30px; padding: 5px 7px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); color: var(--ui-text); font: inherit; color-scheme: var(--ui-color-scheme); }
+    .dynamic-mode { flex-direction: row; align-items: center; flex-wrap: wrap; margin-top: 8px; } .dynamic-mode input { margin: 0 4px 0 0; } .dynamic-mode span { color: var(--ui-muted); font-size: 10px; }
     .narration-hint { margin: 6px 0 0; font-size: 11px; color: var(--ui-muted); }
     @container (max-width: 380px) { .narration-fields { grid-template-columns: minmax(0, 1fr); } }
 </style>

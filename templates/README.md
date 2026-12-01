@@ -191,7 +191,9 @@ editing is required. For example:
 ```
 
 **Export for web…** always writes compiled story data. Two settings in this
-project file control what is copied alongside it:
+project file control what is copied alongside it. **Story settings → Web export →
+Include story media** adds or removes `media/**` without editing this file or
+changing other patterns. Advanced patterns remain editable in the project file:
 
 - `includeTemplate` copies the selected player, runtime, HTML, styles and fonts.
   It defaults to `true`. Set it to `false` to export data and matching files for

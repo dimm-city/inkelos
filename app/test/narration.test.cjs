@@ -138,3 +138,18 @@ test('clearing the first paragraph cannot turn its voice override into section d
     assert.equal(block.paragraphs[0].id, id);
     new Compiler(file.getValue()).Compile();
 }));
+
+
+test('dynamic paragraph mode preserves its explicit voice, source tags and undo history', () => project(source, ({ file, graph, section }) => {
+    editDefaults(graph().nodes, section(''), { voice: 'samantha' });
+    let block = section('clinic').textBlocks[0];
+    editParagraph(graph().nodes, block, 0, { voice: 'sadie', narration: 'dynamic' });
+    block = section('clinic').textBlocks[0];
+    assert.equal(block.paragraphs[0].voice, 'sadie'); assert.equal(block.paragraphs[0].own.narration, 'dynamic');
+    const runtime = new Compiler(file.getValue()).Compile(); runtime.Continue();
+    assert(runtime.currentTags.includes('narration: dynamic')); assert(runtime.currentTags.includes('voice: sadie'));
+    editParagraph(graph().nodes, block, 0, { narration: null });
+    assert.equal(section('clinic').textBlocks[0].paragraphs[0].voice, 'sadie');
+    assert(undo({ state: file.document.state, dispatch: tr => file.document.dispatch(tr) }));
+    assert.equal(section('clinic').textBlocks[0].paragraphs[0].own.narration, 'dynamic');
+}));

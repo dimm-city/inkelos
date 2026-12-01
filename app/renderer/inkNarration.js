@@ -3,9 +3,10 @@ const { ChangeSet, Text } = require('@codemirror/state');
 const { isolateHistory } = require('@codemirror/commands');
 const { leadingTags } = require('./inkSourceTags');
 const { catalog, validateCatalog, resolve } = require('../narrationMetadata');
-const keys = ['speaker', 'voice'];
+const keys = ['speaker', 'voice', 'narration'];
 const escape = value => value.replace(/[\\#{}\[\]]/g, '\\$&').replace(/\/\//g, '\\/\\/');
 function validate(values) {
+    if (values.narration != null && values.narration !== 'dynamic') throw new Error('Narration mode must be dynamic or inherited.');
     for (const [key, value] of Object.entries(values)) {
         if (!keys.includes(key) || (value !== null && (typeof value !== 'string' || /[\r\n\0]/.test(value)))) throw new Error('Enter speaker and voice values on a single line.');
     }
@@ -195,4 +196,5 @@ function renderText(block, text) {
         return value + suffix;
     }).join('\n');
 }
-module.exports = { appendText, annotateNarration, editDefaults, editParagraph, editCatalog, renderText, draftBlock, refreshNarration };
+function ensureNarrationIds(nodes) { apply(idChanges(nodes, nodes.filter(node => node.file && node.kind !== 'Function'))); }
+module.exports = { ensureNarrationIds, appendText, annotateNarration, editDefaults, editParagraph, editCatalog, renderText, draftBlock, refreshNarration };

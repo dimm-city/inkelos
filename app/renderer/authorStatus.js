@@ -2,7 +2,7 @@
 function createAuthorStatus(root, actions, translate = value => value) {
     root.innerHTML = '<div class="author-status-summary" role="status" aria-live="polite"></div>' +
         '<p class="author-status-message" role="alert"></p><p class="author-recovery-message" role="status"></p>' +
-        '<div class="author-status-actions"></div>';
+        '<p class="author-narration-message" role="status" hidden></p><div class="author-status-actions"></div>';
     const summary = root.querySelector('[role=status]');
     const message = root.querySelector('.author-status-message');
     const recoveryMessage = root.querySelector('.author-recovery-message');
@@ -64,6 +64,7 @@ function createAuthorStatus(root, actions, translate = value => value) {
     }
     render();
     return {
+        setNarration(value) { const element = root.querySelector('.author-narration-message'); element.textContent = value.message || ''; element.hidden = !element.textContent; measure(); },
         setState(next) { state = { ...state, ...next }; actionError = null; render(); },
         setRecovery(next) { recovery = next; actionError = null; render(); },
         setRecoveryError(error) { recoveryError = error; render(); },
