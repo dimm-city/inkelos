@@ -21,7 +21,8 @@ test('FTA ratchets reject regressions, require pruning improvements and keep new
 });
 
 test('the real lint CLI rejects new violations and requires pruning fixed legacy debt', function() {
-    this.timeout(20000);
+    // Six CLI startups can exceed 20 seconds on Intel macOS CI runners.
+    this.timeout(45000);
     const fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process');
     const root = path.resolve(__dirname, '../..'), folder = fs.mkdtempSync(path.join(__dirname, 'quality-fixture-'));
     const file = path.join(folder, 'example.cjs'), suppressions = path.join(folder, 'suppressed.json');
