@@ -1,0 +1,284 @@
+{
+  "app/build-package.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "app/main-process/aboutWindow.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "app/main-process/appmenus.js": {
+    "no-undef": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 2
+    },
+    "svelte/no-inner-declarations": {
+      "count": 1
+    }
+  },
+  "app/main-process/browserPreview.js": {
+    "complexity": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "app/main-process/documentationWindow.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "app/main-process/inkSnippets.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "app/main-process/inklecate.js": {
+    "complexity": {
+      "count": 2
+    },
+    "no-empty": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "app/main-process/main.js": {
+    "no-unused-vars": {
+      "count": 5
+    }
+  },
+  "app/main-process/narration.js": {
+    "complexity": {
+      "count": 1
+    },
+    "preserve-caught-error": {
+      "count": 3
+    }
+  },
+  "app/main-process/projectWindow.js": {
+    "no-undef": {
+      "count": 4
+    },
+    "no-unused-vars": {
+      "count": 3
+    }
+  },
+  "app/main-process/storyImages.js": {
+    "preserve-caught-error": {
+      "count": 1
+    }
+  },
+  "app/main-process/webExporter.js": {
+    "preserve-caught-error": {
+      "count": 1
+    }
+  },
+  "app/narration.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "app/narrationMetadata.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "app/projectSettings.js": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "app/renderer/controller.js": {
+    "no-unused-vars": {
+      "count": 5
+    }
+  },
+  "app/renderer/goto.js": {
+    "no-redeclare": {
+      "count": 5
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "app/renderer/inkCompleter.js": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "app/renderer/inkFile.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "app/renderer/inkFileSymbols.js": {
+    "complexity": {
+      "count": 1
+    },
+    "no-fallthrough": {
+      "count": 1
+    },
+    "no-useless-assignment": {
+      "count": 3
+    }
+  },
+  "app/renderer/inkLanguage.js": {
+    "no-useless-escape": {
+      "count": 9
+    }
+  },
+  "app/renderer/inkNarration.js": {
+    "complexity": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 1
+    },
+    "no-useless-escape": {
+      "count": 3
+    }
+  },
+  "app/renderer/inkProject.js": {
+    "complexity": {
+      "count": 2
+    },
+    "no-redeclare": {
+      "count": 2
+    },
+    "no-undef": {
+      "count": 5
+    },
+    "no-unused-vars": {
+      "count": 5
+    }
+  },
+  "app/renderer/inkSourceTags.js": {
+    "complexity": {
+      "count": 1
+    },
+    "no-useless-escape": {
+      "count": 2
+    }
+  },
+  "app/renderer/liveCompiler.js": {
+    "no-undef": {
+      "count": 3
+    },
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "app/renderer/navView.js": {
+    "no-redeclare": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 6
+    }
+  },
+  "app/renderer/story-map/ContextMenu.svelte": {
+    "svelte/require-each-key": {
+      "count": 1
+    }
+  },
+  "app/renderer/story-map/NarrationControls.svelte": {
+    "svelte/require-each-key": {
+      "count": 2
+    }
+  },
+  "app/renderer/story-map/StorySettings.svelte": {
+    "svelte/require-each-key": {
+      "count": 4
+    }
+  },
+  "app/renderer/storyMapModel.js": {
+    "complexity": {
+      "count": 3
+    },
+    "no-useless-escape": {
+      "count": 2
+    },
+    "svelte/no-inner-declarations": {
+      "count": 2
+    }
+  },
+  "app/renderer/storyMapView.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "app/renderer/webTemplateChooser.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "app/storyImages.js": {
+    "no-useless-escape": {
+      "count": 1
+    }
+  },
+  "app/test/browser-preview.test.cjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "app/test/e2e/ux-layout.e2e.cjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "app/test/ink-editor-hardening.test.cjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "app/test/web-actions.test.cjs": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "app/webTemplates.js": {
+    "preserve-caught-error": {
+      "count": 1
+    }
+  },
+  "build/createDocumentnavigation.js": {
+    "no-undef": {
+      "count": 4
+    }
+  },
+  "templates/classic/main.js": {
+    "complexity": {
+      "count": 1
+    },
+    "no-redeclare": {
+      "count": 2
+    },
+    "no-unused-vars": {
+      "count": 10
+    }
+  },
+  "templates/dimm-city/narrationMetadata.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "templates/dimm-city/player.js": {
+    "complexity": {
+      "count": 1
+    },
+    "no-undef": {
+      "count": 1
+    },
+    "no-useless-escape": {
+      "count": 1
+    }
+  }
+}

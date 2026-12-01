@@ -131,7 +131,8 @@ Inkelos includes a copy of **inklecate**, the command line **ink** compiler.
 ## Help develop Inkelos!
 
 See [Maintaining the fork](ARCHITECTURE.md) for component ownership, CSS conventions
-and regression-testing guidance.
+and regression-testing guidance. See [Code-quality gates](docs/code-quality.md)
+for ESLint, FTA and the legacy-debt ratchets.
 
 Take a look at the [issues page](https://github.com/dimm-city/inkelos/issues) for an issue with a "help wanted" label. We try to provide some basic instructions on how to get started with the development of the feature whenever we add the label.
 

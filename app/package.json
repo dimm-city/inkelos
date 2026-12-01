@@ -18,7 +18,12 @@
     "build:map": "vite build --config story-map.vite.config.mjs",
     "prestart": "npm run build:map",
     "prebuild-package": "npm run build:map",
-    "dist": "npm run build:map && electron-builder --publish never"
+    "dist": "npm run build:map && electron-builder --publish never",
+    "lint": "cd .. && eslint --config app/eslint.config.mjs --suppressions-location eslint-suppressions.json --max-warnings 0 app build templates",
+    "lint:prune": "cd .. && eslint --config app/eslint.config.mjs --suppressions-location eslint-suppressions.json --max-warnings 0 app build templates --prune-suppressions",
+    "fta": "node ../build/quality-gates.cjs fta",
+    "quality": "node ../build/quality-gates.cjs",
+    "quality:ratchet": "npm run lint:prune && node ../build/quality-gates.cjs fta --ratchet"
   },
   "keywords": [
     "ink",
@@ -52,12 +57,17 @@
   "devDependencies": {
     "@dagrejs/dagre": "^3.1.4",
     "@electron/packager": "^18.3.2",
+    "@eslint/js": "10.0.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@xyflow/svelte": "^2.0.3",
     "chai": "^5.1.1",
     "chai-as-promised": "^7.1.2",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
+    "eslint": "10.16.0",
+    "eslint-plugin-svelte": "3.24.1",
+    "fta-cli": "3.0.0",
+    "globals": "17.14.0",
     "jsdom": "^24.0.0",
     "markdown-html": "^0.0.8",
     "mocha": "^10.4.0",
