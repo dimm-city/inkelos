@@ -32,6 +32,7 @@ async function resolveStoryImages(content, source, template) {
 }
 async function copyStoryImages(images, directory) {
     await rejectDestinationSymlink(directory);
+    await fs.mkdir(directory, { recursive: true });
     for (const { relative, file } of images) {
         let target = directory;
         for (const part of relative.split('/').slice(0, -1)) {

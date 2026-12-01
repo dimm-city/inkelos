@@ -58,3 +58,63 @@ test('host export validates generated names, output/source separation and existi
     await assert.rejects(update(path.join(f.root, 'missing.js')), /ENOENT/);
     assert.equal(await fs.promises.readFile(f.compiled, 'utf8'), '{}');
 }));
+
+test('configured export copies glob matches as-is without a template or media interpretation', () => fixture(async f => {
+    const source = path.dirname(f.win.mainInkAbsPath);
+    await fs.promises.mkdir(path.join(source, 'media'), { recursive: true });
+    await fs.promises.mkdir(path.join(source, 'audio'));
+    const inputs = { 'media/picture.bin': 'any matching file', 'audio/one.wav': 'recording one', 'audio/two.wav': 'recording two', 'story-assets.json': '{"seed":2}' };
+    for (const [name, data] of Object.entries(inputs)) await fs.promises.writeFile(path.join(source, name), data);
+    await fs.promises.writeFile(path.join(source, '.env'), 'not selected');
+    f.win.webExport = { includeTemplate: false, include: ['media/**', 'audio/**', 'story-assets.json'] };
+    const directory = path.join(f.root, 'site');
+    await f.handlers.get('build-web-game')(f.event, { sessionId: 'completed', directory, template: '/unavailable', script: 'ignored.js' });
+    assert.equal(await fs.promises.readFile(path.join(directory, 'story.js'), 'utf8'), 'var storyContent = {};');
+    for (const [name, data] of Object.entries(inputs)) assert.equal(await fs.promises.readFile(path.join(directory, name), 'utf8'), data);
+    assert.deepEqual((await fs.promises.readdir(directory)).sort(), ['audio', 'media', 'story-assets.json', 'story.js']);
+}));
+
+test('data and template flags are independent; file-only exports need no compiler artifact and preserve existing data', () => fixture(async f => {
+    const source = path.dirname(f.win.mainInkAbsPath), directory = path.join(f.root, 'site');
+    await fs.promises.mkdir(path.join(source, 'public'), { recursive: true }); await fs.promises.mkdir(directory);
+    await fs.promises.writeFile(path.join(source, 'public/extra.txt'), 'copy exactly');
+    await fs.promises.writeFile(path.join(directory, 'story.js'), 'working data');
+    f.win.webExport = { includeData: false, includeTemplate: false, include: ['public/**'] }; f.release();
+    const request = { sessionId: null, directory, script: 'story.js', includeData: true, includeTemplate: true };
+    await f.handlers.get('build-web-game')(f.event, request);
+    assert.equal(await fs.promises.readFile(path.join(directory, 'story.js'), 'utf8'), 'working data');
+    assert.equal(await fs.promises.readFile(path.join(directory, 'public/extra.txt'), 'utf8'), 'copy exactly');
+    assert.equal(fs.existsSync(path.join(directory, 'index.html')), false);
+    f.win.webExport = { includeData: false, includeTemplate: true, include: [] };
+    await f.handlers.get('build-web-game')(f.event, request);
+    assert(fs.existsSync(path.join(directory, 'index.html'))); assert(fs.existsSync(path.join(directory, 'ink.js')));
+    assert.equal(await fs.promises.readFile(path.join(directory, 'story.js'), 'utf8'), 'working data');
+}));
+
+test('default media globs and an explicit empty list do exactly what they configure', () => fixture(async f => {
+    const source = path.dirname(f.win.mainInkAbsPath); await fs.promises.mkdir(path.join(source, 'media'), { recursive: true });
+    await fs.promises.writeFile(path.join(source, 'media/cover.png'), 'picture');
+    const first = path.join(f.root, 'first'), second = path.join(f.root, 'second');
+    f.win.webExport = { includeTemplate: false };
+    await f.handlers.get('build-web-game')(f.event, { sessionId: 'completed', directory: first });
+    assert.equal(await fs.promises.readFile(path.join(first, 'media/cover.png'), 'utf8'), 'picture');
+    f.win.webExport.include = [];
+    await f.handlers.get('build-web-game')(f.event, { sessionId: 'completed', directory: second });
+    assert.deepEqual(await fs.promises.readdir(second), ['story.js']);
+}));
+
+test('copy globs reject symlinks before modifying an export and never recurse into its destination', () => fixture(async f => {
+    const source = path.dirname(f.win.mainInkAbsPath), directory = path.join(source, 'site');
+    await fs.promises.mkdir(path.join(source, 'media'), { recursive: true }); await fs.promises.mkdir(directory);
+    await fs.promises.writeFile(path.join(directory, 'story.js'), 'working');
+    await fs.promises.symlink(f.compiled, path.join(source, 'media/link.png'));
+    f.win.webExport = { includeTemplate: false };
+    const build = () => f.handlers.get('build-web-game')(f.event, { sessionId: 'completed', directory });
+    await assert.rejects(build(), /symlink/i);
+    assert.equal(await fs.promises.readFile(path.join(directory, 'story.js'), 'utf8'), 'working');
+    await fs.promises.unlink(path.join(source, 'media/link.png'));
+    await fs.promises.writeFile(path.join(source, 'media/real.png'), 'picture');
+    f.win.webExport.include = ['**/*']; await build();
+    assert.equal(fs.existsSync(path.join(directory, 'site')), false);
+    assert.equal(await fs.promises.readFile(path.join(directory, 'media/real.png'), 'utf8'), 'picture');
+}));

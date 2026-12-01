@@ -488,7 +488,7 @@ describe('packaged and development author workflows', function() {
         await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, output);
         await webAction('.web-export', 'Export for web...');
         await page.waitForFunction(directory => require('fs').existsSync(directory + '/index.html'), output);
-        assert.deepEqual(await fs.readdir(path.join(output, 'media')), ['picked-background.png'], 'Only referenced project images are published');
+        assert.deepEqual((await fs.readdir(path.join(output, 'media'))).sort(), ['picked-background.png', 'picked-content.png'], 'The default media glob copies every matching file');
         await web.goto(pathToFileURL(path.join(output, 'index.html')).href);
         await web.getByRole('button', { name: 'Begin story', exact: true }).click();
         await web.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -600,6 +600,34 @@ describe('packaged and development author workflows', function() {
         const story = new Story(JSON.parse(await fs.readFile(jsonTarget, 'utf8'))), contract = require(path.join(sourceRoot, 'templates/dimm-city/contract'));
         while (story.canContinue) { story.Continue(); const line = contract.readLine(story); if (line.text.includes('Did you bring')) { assert.equal(line.voice, 'grete'); assert.equal(line.speaker, 'Medic'); } }
         if (process.env.INKY_TEST_ARTIFACTS) await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'paragraph-voices.png') });
+    });
+
+    it('uses saved flags and globs to export site data without requiring a template', async function() {
+        await fs.mkdir(path.join(projectDir, 'media'));
+        await fs.writeFile(path.join(projectDir, 'media/public.txt'), 'copied as-is');
+        const settings = path.join(projectDir, 'story.settings.json');
+        await fs.writeFile(settings, JSON.stringify({ extra: 42, webExport: { template: '/unavailable-template', includeTemplate: false, include: ['media/**'] } }));
+        await page.evaluate(filename => require('electron').ipcRenderer.send('project-settings-needs-reload', filename), path.join(projectDir, 'story.ink'));
+        await page.waitForFunction(() => document.querySelector('.web-template').textContent.includes('unavailable-template'));
+        const output = path.join(projectDir, 'site'); await fs.mkdir(output);
+        await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, output);
+        await menu('Export for web...');
+        await page.waitForFunction(directory => { try { return require('fs').readFileSync(directory + '/story.js', 'utf8').startsWith('var storyContent = '); } catch { return false; } }, output);
+        assert.deepEqual((await fs.readdir(output)).sort(), ['media', 'story.js']);
+        assert.equal(await fs.readFile(path.join(output, 'media/public.txt'), 'utf8'), 'copied as-is');
+        await page.waitForFunction(filename => JSON.parse(require('fs').readFileSync(filename)).webExport.directory === 'site', settings);
+        const saved = JSON.parse(await fs.readFile(settings, 'utf8'));
+        assert.equal(saved.extra, 42); assert.equal(saved.webExport.includeTemplate, false);
+        assert.deepEqual(saved.webExport.include, ['media/**']);
+        const data = await fs.readFile(path.join(output, 'story.js'));
+        saved.webExport = { ...saved.webExport, template: null, includeData: false, includeTemplate: true, include: [] };
+        await fs.writeFile(settings, JSON.stringify(saved));
+        await page.evaluate(filename => require('electron').ipcRenderer.send('project-settings-needs-reload', filename), path.join(projectDir, 'story.ink'));
+        await page.waitForFunction(() => document.querySelector('.web-template').textContent.includes('Classic'));
+        await setValue('-> missing_target\n');
+        await menu('Export for web...');
+        await page.waitForFunction(directory => require('fs').existsSync(directory + '/index.html'), output);
+        assert.deepEqual(await fs.readFile(path.join(output, 'story.js')), data, 'Template-only export preserves existing compiled data');
     });
 
     it('imports a template, exports a playable game and hot updates preserve the game and browser tab', async function() {

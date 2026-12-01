@@ -227,7 +227,7 @@ function refresh() {
                 },
                 {
                     label: i18n._('Open exported game'),
-                    enabled: !!(projectWindow && projectWindow.webExport.directory),
+                    enabled: !!(projectWindow && projectWindow.webExport.directory && projectWindow.webExport.includeTemplate !== false),
                     click: callbacks.openExportedGame
                 },
                 { type: 'separator' },

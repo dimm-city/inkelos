@@ -455,7 +455,7 @@ ipc.on("main-file-saved", (event, absFilePath) => {
     const previousPath = win.mainInkAbsPath;
     win.mainInkAbsPath = absFilePath;
     if( previousPath != absFilePath ) {
-        if( previousPath ) win.webExport = { template: win.webExport.template || null, directory: null, script: null };
+        if( previousPath ) win.webExport = { ...win.webExport, directory: null, script: null };
         win.persistWebExport();
     }
     win.refreshProjectSettings(absFilePath);
@@ -522,6 +522,7 @@ ipc.handle('web-export-complete', async (event, directory, script) => {
     win.webExport.script = script;
     win.persistWebExport();
     events.onProjectSettingsChanged(win.settings);
+    if (win.webExport.includeTemplate === false) return;
     if( previousDirectory == directory ) return;
     const result = await dialog.showMessageBox(win.browserWindow, {
         type: 'info',

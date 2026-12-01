@@ -20,12 +20,24 @@ function read(mainInkPath) {
 }
 
 function webExport(settings, mainInkPath) {
+    const result = { includeData: true, includeTemplate: true, include: ['media/**'] };
     const saved = settings.webExport;
-    if( saved === undefined ) return {};
+    if( saved === undefined ) return result;
     if( !saved || typeof saved != 'object' || Array.isArray(saved) ) {
         throw new Error('webExport must contain a JSON object.');
     }
-    const result = {};
+    for (const key of ['includeData', 'includeTemplate']) {
+        if (saved[key] === undefined) continue;
+        if (typeof saved[key] !== 'boolean') throw new Error(`webExport.${key} must be a boolean.`);
+        result[key] = saved[key];
+    }
+    if (saved.include !== undefined) {
+        if (!Array.isArray(saved.include) || saved.include.some(pattern => typeof pattern !== 'string' || !pattern.trim() ||
+            /[\\:\x00-\x1f]/.test(pattern) || path.isAbsolute(pattern) || pattern.startsWith('!') || pattern.split(/[/{},()|]/).includes('..'))) {
+            throw new Error('webExport.include must be an array of project-relative glob patterns using / separators.');
+        }
+        result.include = [...saved.include];
+    }
     for( const key of ['template', 'directory', 'script'] ) {
         const value = saved[key];
         if( value === undefined ) continue;

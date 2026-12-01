@@ -55,6 +55,28 @@ async function rejectDestinationSymlink(file) {
         if( error.code != 'ENOENT' ) throw error;
     }
 }
+// Resolve before copying so a bad match cannot replace a working story first.
+async function includeFiles(source, destination, patterns) {
+    const files = [];
+    if (!source || !patterns.length) return files;
+    for await (const entry of fs.promises.glob(patterns, { cwd: source,
+        exclude: entry => contains(destination, path.resolve(source, entry)) })) {
+        const file = path.resolve(source, entry), relative = path.relative(source, file);
+        if (!contains(source, file)) throw new Error('Export includes must stay inside the project.');
+        let from = source, to = destination;
+        for (const part of relative.split(path.sep)) {
+            from = path.join(from, part); to = path.join(to, part);
+            if ((await fs.promises.lstat(from)).isSymbolicLink()) throw new Error('Export source symlinks are not supported: ' + relative);
+            await rejectDestinationSymlink(to);
+        }
+        const stat = await fs.promises.lstat(file);
+        if (stat.isDirectory()) continue;
+        if (!stat.isFile()) throw new Error('Unsupported export file: ' + relative);
+        await fs.promises.access(file, fs.constants.R_OK);
+        files.push({ relative: relative.split(path.sep).join('/'), file });
+    }
+    return files;
+}
 async function copyDirectory(source, destination, generatedFiles = []) {
     source = await fs.promises.realpath(source);
     const checkDestination = target => {
@@ -127,4 +149,4 @@ async function installBundledTemplates(source, library) {
     }
 }
 
-module.exports = { validateDirectory, listDirectories, copyDirectory, importDirectory, installBundledTemplates, rejectDestinationSymlink, contains };
+module.exports = { validateDirectory, listDirectories, copyDirectory, importDirectory, installBundledTemplates, rejectDestinationSymlink, contains, includeFiles };

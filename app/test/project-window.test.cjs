@@ -15,10 +15,10 @@ function fixture() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inky-window-test-'));
     roots.push(root);
     const file = path.join(__dirname, '../main-process/projectWindow.js');
-    const realRequire = createRequire(file), errors = [];
+    const realRequire = createRequire(file), errors = [], handlers = new Map();
     const electron = {
         app: { getPath: () => root },
-        ipcMain: { on() {}, handle() {} },
+        ipcMain: { on: (name, fn) => handlers.set(name, fn), handle() {} },
         dialog: { showErrorBox: (...args) => errors.push(args) }
     };
     const context = {
@@ -40,7 +40,8 @@ function fixture() {
     const template = path.join(root, 'template');
     fs.mkdirSync(template);
     fs.writeFileSync(path.join(template, 'index.html'), '<html></html>');
-    return { root, win, errors, template, settings: Settings.filename(win.mainInkAbsPath) };
+    context.module.exports.ProjectWindow.withWebContents = () => win;
+    return { root, win, errors, template, handlers, settings: Settings.filename(win.mainInkAbsPath) };
 }
 
 test('a session-only template survives saving the story and can be persisted after recovery', async function() {
@@ -132,4 +133,16 @@ test('closing a healthy renderer still asks the project about unsaved work', asy
     win.finalClose = async () => { closes++; };
     await win.tryClose();
     assert.equal(closes, 0); assert.deepEqual(sent, [['project-tryClose']]);
+});
+
+
+test('Save As retains export inclusion settings while resetting the old destination', () => {
+    const { root, win, handlers } = fixture();
+    win.webExport = { template: null, includeData: false, includeTemplate: false, include: [], directory: '/old', script: 'old.js' };
+    const target = path.join(root, 'renamed.ink');
+    handlers.get('main-file-saved')({ sender: {} }, target);
+    assert.equal(win.webExport.includeData, false); assert.equal(win.webExport.includeTemplate, false);
+    assert.deepEqual(Array.from(win.webExport.include), []); assert.equal(win.webExport.directory, null);
+    const saved = Settings.webExport(Settings.read(target), target);
+    assert.equal(saved.includeData, false); assert.equal(saved.includeTemplate, false); assert.deepEqual(saved.include, []);
 });

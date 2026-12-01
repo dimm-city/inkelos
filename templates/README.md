@@ -92,9 +92,12 @@ a caption for narrative images; the background is decorative.
 
 Use literal local PNG, JPEG, WebP, GIF or AVIF paths with `/` separators, relative
 to the **main** Ink file, including tags in included files. Preview and full web
-export copy only the referenced project images; template images are also accepted.
-Missing files, image symlinks, paths outside the project and dynamic image tags
-are reported instead of publishing broken artwork. Other templates may interpret
+export use project-relative paths. Preview resolves referenced images; web export
+copies the files matched by `webExport.include`, which defaults to `media/**`.
+Add a pattern for artwork stored elsewhere. Template files are copied when
+`includeTemplate` is enabled.
+Preview reports missing images, image symlinks, paths outside the project and
+dynamic image tags. Other templates may interpret
 these tags differently. Keep the image files with the source when sharing a project.
 Content-only export does not copy artwork; use a full export after image changes.
 Existing customized library templates are preserved: import the updated Dimm City
@@ -180,10 +183,34 @@ editing is required. For example:
     "webExport": {
         "template": "template",
         "directory": "web",
-        "script": "story.js"
+        "script": "story.js",
+        "includeData": true,
+        "includeTemplate": true,
+        "include": ["media/**"]
     }
 }
 ```
+
+**Export for web…** uses three inclusion settings edited in this project file:
+
+- `includeData` writes compiled story data. It defaults to `true`; `false` skips
+  compilation and leaves existing story data alone.
+- `includeTemplate` copies the selected player, runtime, HTML, styles and fonts.
+  It defaults to `true`. Set it to `false` to export data and matching files for
+  a website that already has a shared player. This writes `story.js`, or the
+  saved `script` filename, without copying a template.
+- `include` lists glob patterns relative to the main Ink file's directory.
+  It defaults to `["media/**"]`; `[]` copies no extra project files. Matches are
+  copied as-is with the same relative paths. For example, use
+  `["media/**", "audio/**", "story-assets.json"]` for prepared site assets.
+  There is no image, narration or binding interpretation. Patterns select what
+  gets copied, so include only public files. Symlinks and paths outside the
+  project are rejected; unmatched patterns copy nothing. Existing unrelated
+  destination files are preserved.
+
+The native JSON and existing JavaScript-only export commands retain their
+single-file behavior. Preview always builds its player and story in a private
+folder, independently of publishing flags.
 
 `template` is a folder path or `null` for Classic. `directory` is the successful
 export folder; `script` is the actual generated JavaScript filename, which can
@@ -248,7 +275,7 @@ copy this `templates` directory into their resources folder; development builds
 read it directly from the repository.
 
 Run the filesystem, project-settings, preview and player tests with the existing Mocha
-runner (Node.js 20 or newer):
+runner (Node.js 24 or newer):
 
 ```sh
 cd app

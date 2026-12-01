@@ -94,3 +94,20 @@ test('native JSON export keeps its exact content and releases its compiler grant
     canceled = true; project.export('json'); await callback(null, path.join(root, 'compiled.json'));
     assert.deepEqual(sent, [['release-export', 'compiled-session'], ['release-export', 'compiled-session']]);
 }));
+
+test('web export without data skips compilation and does not release a nonexistent grant', async () => {
+    const source = path.join(__dirname, '../renderer/inkProject.js'), realRequire = createRequire(source);
+    let compiled = false; const sent = [], built = [];
+    const context = { exports: {}, console, __dirname: path.dirname(source), setTimeout, clearTimeout, require(name) {
+        if (name === 'electron') return { ipcRenderer: { on() {}, send: (...args) => sent.push(args), invoke: async name => name === 'showOpenDialog' ? { canceled: false, filePaths: ['/chosen'] } : undefined } };
+        if (name === './i18n.js') return { _: value => value };
+        if (name === './liveCompiler.js') return { LiveCompiler: { exportJson() { compiled = true; } } };
+        if (['./editorView.js', './navView.js', './playerView.js', './inkFile.js'].includes(name)) return {};
+        return realRequire(name);
+    } };
+    vm.runInNewContext(fs.readFileSync(source, 'utf8'), context, { filename: source });
+    const project = Object.create(context.exports.InkProject.prototype); project.ready = true; project.mainInk = {};
+    project.buildForWeb = async (...args) => { built.push(args); return 'story.js'; };
+    await project.export('web', { includeData: false });
+    assert.equal(compiled, false); assert.equal(built.length, 1); assert.equal(built[0][1], '/chosen'); assert.deepEqual(sent, []);
+});

@@ -385,7 +385,8 @@ InkProject.prototype.export = function(exportType, webExport = {}) {
         alert(i18n._('Project not quite fully loaded! Please try exporting again in a couple of seconds...'));
         return;
     }
-    const compileId = LiveCompiler.exportJson(exportType != 'json', async (err, compiledJsonTempPath) => {
+    let compileId;
+    const exportCompiled = async (err, compiledJsonTempPath) => {
         if( err ) { alert(`${i18n._('Could not export:')} ${err}`); return; }
         try {
             let target;
@@ -427,9 +428,11 @@ InkProject.prototype.export = function(exportType, webExport = {}) {
         } catch(error) {
             alert(`${i18n._('Could not export:')} ${error.message}`);
         } finally {
-            ipcRenderer.send('release-export', compileId);
+            if (compileId) ipcRenderer.send('release-export', compileId);
         }
-    });
+    };
+    if (exportType === 'web' && webExport.includeData === false) return exportCompiled(null);
+    compileId = LiveCompiler.exportJson(exportType != 'json', exportCompiled);
 }
 
 InkProject.prototype.exportJson = function() {
