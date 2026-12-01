@@ -141,6 +141,7 @@ ProjectWindow.prototype.refreshWebState = function() {
     this.browserWindow.webContents.send('web-state', {
         templateName: this.webExport.template ? path.basename(this.webExport.template) : i18n._('Classic (built-in)'),
         directory: this.webExport.directory || null,
+        includeMedia: ProjectSettings.webExport({ webExport: this.webExport }, this.mainInkAbsPath || 'Untitled.ink').include.includes('media/**'),
         previewEnabled: !!this.browserPreview,
         previewMode: this.previewMode || 'debug',
         previewUrl: this.browserPreview?.build ? this.browserPreview.url : null,
@@ -165,6 +166,14 @@ ProjectWindow.prototype.persistWebExport = function() {
     }
     this.refreshWebState();
 }
+
+ProjectWindow.prototype.setIncludeMedia = function(include) {
+    if (typeof include !== 'boolean') throw new Error('Include story media must be a boolean.');
+    const options = ProjectSettings.webExport({ webExport: this.webExport }, this.mainInkAbsPath || 'Untitled.ink');
+    this.webExport.include = options.include.filter(pattern => pattern !== 'media/**');
+    if (include) this.webExport.include.push('media/**');
+    this.persistWebExport();
+};
 
 ProjectWindow.prototype.selectWebTemplate = async function(directory) {
     if( directory ) await validateDirectory(directory);

@@ -51,6 +51,19 @@ Changing a selected voice invalidates its old recording even when the words are
 unchanged. See the [narration guide](narration.md) for setup, output files, export
 and dynamic text.
 
+## Web export
+
+**Include story media** controls whether `media/**` is in this project's export
+patterns. It starts enabled for new projects and projects without saved patterns.
+Turn it off when the destination already has the artwork. Re-exporting then leaves
+existing destination media alone. Other patterns, including narration audio, are
+unchanged. The choice is saved in `<main-story>.settings.json`; untitled stories
+keep it for the session and save it with the first source save.
+
+This checkbox controls the exact `media/**` pattern. Other custom patterns can
+still select media files. See [export settings](../templates/README.md) for advanced
+patterns and exports without a player template.
+
 ## Source and save behavior
 
 The main source holds the available voices and character mappings as ordinary

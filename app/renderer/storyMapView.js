@@ -13,7 +13,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
     let selectedConnection = null, pending = null, error = null, timer, open = false, editing = false, activeText = null, textKey = null;
     let dragRoute, view = Settings.storyMapView({});
     let caret = 0;
-    let settingsOpen = false, settingsComponent;
+    let settingsOpen = false, settingsComponent, includeMedia = true;
 
     const files = () => project ? [project.mainInk, ...project.files.filter(file => file !== project.mainInk)] : [];
     const canTarget = node => ['Knot', 'Stitch', 'Ending'].includes(node?.kind);
@@ -57,7 +57,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
                     }
                 } catch { /* Keep invalid source paths editable without loading them. */ }
             }
-            settingsComponent.update({ story, error });
+            settingsComponent.update({ story, error, includeMedia });
         }
         if (!component) return;
         const displayed = displayNodes(), displayedEdges = displayEdges();
@@ -156,6 +156,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
             catch (failure) { error = failure.message; render(); }
             return false;
         },
+        setIncludeMedia: value => require('electron').ipcRenderer.invoke('web-action', 'setIncludeMedia', value),
         narrationSettings: () => require('electron').ipcRenderer.invoke('narration-settings'),
         saveNarrationProvider: value => require('electron').ipcRenderer.invoke('narration-provider-save', value),
         setNarrationPolicy: value => require('electron').ipcRenderer.invoke('narration-policy-save', value),
@@ -343,6 +344,7 @@ function createStoryMapView({ document, getProject, editor, navigate }) {
     }
     root.addEventListener('keydown', keydown);
     return {
+        setIncludeMedia(value) { if (typeof value === 'boolean' && value !== includeMedia) { includeMedia = value; render(); } },
         closeStorySettings,
         refresh: () => { clearTimeout(timer); if (open || settingsOpen) timer = setTimeout(refresh, 200); },
         dispose() { clearTimeout(timer); settingsButton.removeEventListener('click', showStorySettings); root.removeEventListener('keydown', keydown); for (const stop of listeners) stop(); component?.dispose(); settingsComponent?.dispose(); source.hidden = false; }

@@ -602,6 +602,37 @@ describe('packaged and development author workflows', function() {
         if (process.env.INKY_TEST_ARTIFACTS) await page.screenshot({ path: path.join(process.env.INKY_TEST_ARTIFACTS, 'paragraph-voices.png') });
     });
 
+    it('toggles story media in project settings without changing other export patterns', async function() {
+        await fs.mkdir(path.join(projectDir, 'media')); await fs.mkdir(path.join(projectDir, 'audio'));
+        await fs.writeFile(path.join(projectDir, 'media/picture.txt'), 'picture');
+        await fs.writeFile(path.join(projectDir, 'audio/clip.txt'), 'audio');
+        const filename = path.join(projectDir, 'story.settings.json');
+        await fs.writeFile(filename, JSON.stringify({ custom: 42, webExport: { includeTemplate: false, include: ['media/**', 'audio/**'], custom: 'keep' } }));
+        await page.evaluate(main => require('electron').ipcRenderer.send('project-settings-needs-reload', main), path.join(projectDir, 'story.ink'));
+        await page.locator('#story-settings').click();
+        const toggle = page.getByRole('checkbox', { name: 'Include story media', exact: false });
+        assert(await toggle.isChecked()); await toggle.uncheck();
+        await page.waitForFunction(file => JSON.parse(require('fs').readFileSync(file)).webExport.include.join() === 'audio/**', filename);
+        await page.evaluate(main => require('electron').ipcRenderer.send('project-settings-needs-reload', main), path.join(projectDir, 'story.ink'));
+        assert.equal(await toggle.isChecked(), false);
+        const output = path.join(projectDir, 'site'); await fs.mkdir(path.join(output, 'media'), { recursive: true });
+        await fs.writeFile(path.join(output, 'media/keep.txt'), 'keep');
+        await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, output);
+        await menu('Export for web...');
+        await page.waitForFunction(folder => require('fs').existsSync(folder + '/story.js'), output);
+        assert.deepEqual(await fs.readdir(path.join(output, 'media')), ['keep.txt']);
+        assert.equal(await fs.readFile(path.join(output, 'audio/clip.txt'), 'utf8'), 'audio');
+        assert.equal(await fs.stat(path.join(output, 'index.html')).then(() => true, () => false), false);
+        await toggle.check();
+        await page.waitForFunction(file => JSON.parse(require('fs').readFileSync(file)).webExport.include.includes('media/**'), filename);
+        const saved = JSON.parse(await fs.readFile(filename, 'utf8'));
+        assert.equal(saved.custom, 42); assert.equal(saved.webExport.custom, 'keep'); assert.equal(saved.webExport.includeTemplate, false);
+        assert(saved.webExport.include.includes('audio/**'));
+        await menu('Export for web...');
+        await page.waitForFunction(folder => require('fs').existsSync(folder + '/media/picture.txt'), output);
+        assert.equal(await fs.readFile(path.join(output, 'media/keep.txt'), 'utf8'), 'keep');
+    });
+
     it('uses saved template setting and globs to export site data without requiring a template', async function() {
         await fs.mkdir(path.join(projectDir, 'media'));
         await fs.writeFile(path.join(projectDir, 'media/public.txt'), 'copied as-is');

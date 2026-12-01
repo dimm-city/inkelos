@@ -91,7 +91,7 @@ test('web controls receive active template, export directory and preview state a
     win.webExport = { template: path.join('templates', 'A <template>'), directory: '/exports/game' };
     win.browserPreview = {};
     win.refreshWebState();
-    assert.deepEqual(structuredClone(messages), [['web-state', { templateName: 'A <template>', directory: '/exports/game', previewEnabled: true,
+    assert.deepEqual(structuredClone(messages), [['web-state', { templateName: 'A <template>', directory: '/exports/game', includeMedia: true, previewEnabled: true,
         previewMode: 'debug', previewUrl: null, previewStatus: 'waiting', previewError: null, templateRestarted: false }]]);
     win.browserWindow.isDestroyed = () => true;
     win.refreshWebState();
@@ -106,7 +106,7 @@ test('web controls follow template selection and restored project preferences', 
     fs.writeFileSync(settings, JSON.stringify({ webExport: { template: null, directory: 'web' } }));
     win.refreshProjectSettings(win.mainInkAbsPath);
     assert.deepEqual(structuredClone(messages.filter(message => message[0] === 'web-state').at(-1)?.[1]), {
-        templateName: 'Classic (built-in)', directory: path.join(path.dirname(settings), 'web'), previewEnabled: false,
+        templateName: 'Classic (built-in)', directory: path.join(path.dirname(settings), 'web'), includeMedia: true, previewEnabled: false,
         previewMode: 'debug', previewUrl: null, previewStatus: 'off', previewError: null, templateRestarted: false
     });
 });
@@ -145,4 +145,37 @@ test('Save As retains export inclusion settings while resetting the old destinat
     assert.deepEqual(Array.from(win.webExport.include), []); assert.equal(win.webExport.directory, null);
     const saved = Settings.webExport(Settings.read(target), target);
     assert.equal(saved.includeTemplate, false); assert.deepEqual(saved.include, []);
+});
+
+test('the media toggle changes only the media glob and persists both choices for this project', () => {
+    const { win, settings, template } = fixture();
+    const existing = { custom: 42, narration: { onSave: 'manual' }, webExport: { template, directory: '/published', script: 'game.js', includeTemplate: false, include: ['media/**', 'audio/**', 'story-assets.json'], custom: 'keep' } };
+    fs.writeFileSync(settings, JSON.stringify(existing));
+    win.webExport = Settings.webExport(existing, win.mainInkAbsPath);
+    win.setIncludeMedia(false);
+    let saved = Settings.read(win.mainInkAbsPath);
+    assert.deepEqual(saved.webExport.include, ['audio/**', 'story-assets.json']);
+    assert.equal(saved.webExport.includeTemplate, false); assert.equal(saved.webExport.script, 'game.js');
+    assert.equal(saved.webExport.custom, 'keep'); assert.equal(saved.custom, 42); assert.deepEqual(saved.narration, { onSave: 'manual' });
+    win.refreshProjectSettings(win.mainInkAbsPath); assert.equal(win.webExport.include.includes('media/**'), false);
+    win.setIncludeMedia(true); win.setIncludeMedia(true);
+    saved = Settings.read(win.mainInkAbsPath);
+    assert.deepEqual(saved.webExport.include, ['audio/**', 'story-assets.json', 'media/**']);
+    assert.throws(() => win.setIncludeMedia('false'), /boolean/);
+});
+test('new and untitled stories default to including media and retain the toggle when first saved', () => {
+    const { win, handlers, root } = fixture();
+    const sent = []; win.browserWindow.webContents.send = (...args) => sent.push(args);
+    win.refreshWebState(); assert.equal(sent.at(-1)[1].includeMedia, true);
+    win.mainInkAbsPath = null; win.setIncludeMedia(false); assert.equal(sent.at(-1)[1].includeMedia, false);
+    const main = path.join(root, 'first-save.ink'); handlers.get('main-file-saved')({ sender: {} }, main);
+    assert.deepEqual(Settings.webExport(Settings.read(main), main).include, []);
+});
+test('failed media setting writes use the existing session-only error handling', () => {
+    const { win, settings, errors } = fixture();
+    fs.writeFileSync(settings, '{}'); fs.chmodSync(settings, 0o444);
+    win.setIncludeMedia(false);
+    assert.equal(errors.length, 1); assert.match(errors[0][1], /session/);
+    assert.equal(fs.readFileSync(settings, 'utf8'), '{}');
+    assert.deepEqual(Array.from(win.webExport.include), []);
 });
