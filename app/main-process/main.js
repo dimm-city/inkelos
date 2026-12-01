@@ -1,4 +1,4 @@
-const {app, BrowserWindow, ipcMain, dialog, ipcRenderer, Menu} = require('electron')
+const {app, BrowserWindow, ipcMain, dialog, Menu} = require('electron')
 app.setName(require('../package.json').productName);
 const i18n = require("./i18n/i18n.js")
 const {ProjectWindow} = require("./projectWindow.js");
@@ -7,7 +7,6 @@ const {AboutWindow} = require("./aboutWindow.js");
 const {AppMenus} = require('./appmenus.js');
 const {onForceQuit} = require('./forceQuitDetect');
 const {Inklecate} = require("./inklecate.js");
-const { fstat } = require('original-fs');
 const { createWebActions } = require('./webActions.js');
 const { registerWebExportHandlers } = require('./webExporter.js');
 const { registerStoryImageHandlers } = require('./storyImages.js');
@@ -21,7 +20,7 @@ const narrationProvider = createNarrationProvider({
     write: value => ProjectWindow.addOrChangeViewSetting('narrationProvider', value),
     safeStorage: require('electron').safeStorage
 });
-registerNarrationHandlers(ipcMain, { windows: ProjectWindow, compiler: Inklecate, provider: narrationProvider, dialog });
+const recordExportNarration = registerNarrationHandlers(ipcMain, { windows: ProjectWindow, compiler: Inklecate, provider: narrationProvider, dialog });
 
 
 const updates = createUpdates({
@@ -44,7 +43,7 @@ const webActions = createWebActions({
 });
 ipcMain.handle('web-action', (event, action, value) => webActions.fromRenderer(event, action, value));
 registerWebExportHandlers(ipcMain, {
-    windows: ProjectWindow, compiler: Inklecate, translate: text => i18n._(text)
+    windows: ProjectWindow, compiler: Inklecate, generateNarration: recordExportNarration, translate: text => i18n._(text)
 });
 registerSourcePersistenceHandlers(ipcMain, { windows: ProjectWindow, dialog });
 registerStoryImageHandlers(ipcMain, { windows: ProjectWindow, dialog });

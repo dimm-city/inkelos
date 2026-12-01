@@ -96,6 +96,23 @@ the existing bottom status bar and Narration audio settings. Failed or canceled
 batches retain previous recordings and bindings. There are no automatic paid
 retries. Once generation finishes, an active web preview is updated.
 
+## Updates when exporting
+
+Enable **Story settings → Web export → Update narration before exporting** to
+record missing or outdated clips as part of **Export for web…**, including ZIP
+exports. This is a separate opt-in from **When the story is saved**: it records
+without another approval dialog, even when saves are set to Record manually.
+Canceling the destination chooser does not record anything. A failed recording
+stops the export and preserves the previous exported game or ZIP.
+
+The same fingerprints, character mappings and dynamic-line rules apply. Existing
+unchanged clips are reused; changed text, voices, models or missing recordings
+are checked before copying. The first successful recording adds the usual audio
+and bindings patterns; later exports respect your chosen copy patterns. Preview
+updates never trigger export-time recording. This option defaults to `false` and
+is stored as `webExport.generateNarration` beside the main Ink file. Provider
+credentials remain in local app preferences.
+
 ## Dynamic text
 
 In the visual editor, select a paragraph and enable **Generate during playback**.

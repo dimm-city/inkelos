@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-async function fixture(run) {
+async function fixture(run, generateNarration) {
     const { registerWebExportHandlers } = require('../main-process/webExporter.js');
     const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'inky-export-handler-'));
     try {
@@ -13,6 +13,7 @@ async function fixture(run) {
         const win = { mainInkAbsPath: path.join(root, 'source', 'game.ink') };
         let granted = true;
         registerWebExportHandlers({ handle: (name, fn) => handlers.set(name, fn) }, {
+            generateNarration,
             windows: { withWebContents: sender => sender === contents ? win : null },
             compiler: { getExportArtifact(id, sender) {
                 if (granted && id === 'completed' && sender === contents) return compiled;
@@ -23,6 +24,39 @@ async function fixture(run) {
             event: { sender: contents, senderFrame: contents.mainFrame }, release: () => granted = false });
     } finally { await fs.promises.rm(root, { recursive: true, force: true }); }
 }
+
+test('export recording completes before copy planning and a failed recording preserves the previous export', async () => {
+    let calls = 0, fail = false, source, win;
+    await fixture(async f => {
+        source = path.dirname(f.win.mainInkAbsPath);
+        win = f.win;
+        const output = path.join(f.root, 'web');
+        f.win.webExport = { includeTemplate: false, generateNarration: true, include: [] };
+        const build = () => f.handlers.get('build-web-game')(f.event, { sessionId: 'completed', directory: output });
+        await build();
+        assert.equal(calls, 1);
+        assert.equal(await fs.promises.readFile(path.join(output, 'audio/line.wav'), 'utf8'), 'new clip');
+        await fs.promises.writeFile(path.join(output, 'story.js'), 'working export');
+        fail = true; await assert.rejects(build(), /provider offline/);
+        assert.equal(await fs.promises.readFile(path.join(output, 'story.js'), 'utf8'), 'working export');
+        const archive = path.join(f.root, 'game.zip'); await fs.promises.writeFile(archive, 'working zip');
+        f.win.webExport.zip = true;
+        await assert.rejects(f.handlers.get('build-web-game')(f.event, { sessionId: 'completed', archive }), /provider offline/);
+        assert.equal(await fs.promises.readFile(archive, 'utf8'), 'working zip');
+        f.win.webExport.zip = false;
+        f.win.webExport.generateNarration = false; await build(); assert.equal(calls, 3);
+        f.win.webExport.generateNarration = true;
+        f.win.browserPreview = { root: path.join(f.root, 'preview') };
+        await f.handlers.get('build-web-game')(f.event, { sessionId: 'completed', directory: f.win.browserPreview.root, script: 'story.js' });
+        assert.equal(calls, 3, 'Live preview must never record on export');
+    }, async (event, request) => {
+        calls++; assert.equal(request.sessionId, 'completed'); assert(event.sender);
+        if (fail) throw Error('provider offline');
+        win.webExport.include = ['audio/**'];
+        await fs.promises.mkdir(path.join(source, 'audio'), { recursive: true });
+        await fs.promises.writeFile(path.join(source, 'audio/line.wav'), 'new clip');
+    });
+});
 test('main-frame project export handlers resolve only owned completed artifacts, ignoring supplied source paths', () => fixture(async f => {
     const output = path.join(f.root, 'web');
     const script = await f.handlers.get('build-web-game')(f.event, {

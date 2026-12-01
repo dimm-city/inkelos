@@ -12,6 +12,13 @@
         catch (failure) { input.checked = $model.includeMedia ?? true; api.storyError(failure.message); }
         finally { savingExport = false; }
     }
+    async function setExportOption(event, key) {
+        const input = event.currentTarget;
+        savingExport = true;
+        try { await api.setExportOption({ key, value: input.checked }); }
+        catch (failure) { input.checked = $model[key] ?? false; api.storyError(failure.message); }
+        finally { savingExport = false; }
+    }
     let previousFile;
     $effect(() => { if (story?.root.file !== previousFile) { previousFile = story?.root.file; addingVoice = addingCharacter = voicesExpanded = false; voice = character = ''; } });
     const rows = $derived(story ? [...story.characters, ...story.usedCharacters.filter(name => name !== 'Narrator' && !story.characters.some(value => value.name === name)).map(name => ({ name, voice: '' }))] : []);
@@ -64,6 +71,9 @@
             <div class="group-body">
                 <label class="export-media"><input type="checkbox" checked={$model.includeMedia ?? true} disabled={savingExport} onchange={setIncludeMedia} /><span><strong>Include story media</strong><small>Copy files in the story’s media folder when exporting.</small></span></label>
                 <p class="hint">Controls <code>media/**</code> in the export patterns. Other patterns are preserved. When off, media must already be present at the destination; existing files are left in place.</p>
+                <label class="export-media export-option"><input type="checkbox" checked={$model.generateNarration ?? false} disabled={savingExport} onchange={event => setExportOption(event, 'generateNarration')} /><span><strong>Update narration before exporting</strong><small>Record missing or outdated clips using your speech connection. Unchanged clips are reused.</small></span></label>
+                <p class="hint">Saves the story first. Recording may incur provider charges; a recording failure stops the export. Does not affect preview updates.</p>
+                <label class="export-media export-option"><input type="checkbox" checked={$model.zip ?? false} disabled={savingExport} onchange={event => setExportOption(event, 'zip')} /><span><strong>Save export as ZIP</strong><small>Package the story and selected export files in one archive instead of a folder.</small></span></label>
             </div>
         </section>
         {#key story.root.file}<NarrationSettings {api} />{/key}
@@ -78,6 +88,7 @@
     p { margin: 0; } .eyebrow { color: var(--ui-muted); font-size: 10px; letter-spacing: .07em; text-transform: uppercase; } .scope { color: var(--ui-muted); font-size: 12px; margin-top: 5px; overflow-wrap: anywhere; }
     .settings-group { border: 1px solid var(--ui-border); border-radius: 7px; margin-bottom: 20px; overflow: hidden; background: var(--ui-surface); } .group-body { padding: 16px; }
     .export-media { flex-direction: row; align-items: start; gap: 9px; } .export-media input { flex: 0 0 auto; min-height: auto; margin: 3px 0 0; }
+    .export-option { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ui-border); }
     .default-voice { display: grid; grid-template-columns: minmax(0,1fr) minmax(140px,42%); gap: 12px; align-items: center; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--ui-border); }
     small { display: block; color: var(--ui-muted); font-size: 11px; font-weight: 400; } .hint, .empty, .source-note { color: var(--ui-muted); font-size: 11px; margin-top: 8px; } .source-note { overflow-wrap: anywhere; }
     .character-row { display: grid; grid-template-columns: minmax(80px,1fr) minmax(130px,1.3fr) 28px; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--ui-border); } .character-row strong { overflow-wrap: anywhere; }

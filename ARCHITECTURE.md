@@ -28,6 +28,11 @@ Use the existing plain JavaScript modules; a framework migration is not required
 - `ProjectWindow` owns native dialogs, project web settings and the browser-preview
   lifecycle. Persistent template/export choices remain in the existing story
   settings file; do not introduce a second settings store.
+- `projectWebSettings.js` supplies project export preferences and their existing
+  persistence/error handling. `renderer/projectExport.js` coordinates export
+  dialogs, narration preparation and compilation. The host exporter reuses the
+  narration service before copying and builds folder/ZIP output through the same
+  file plan; `exportZip.js` streams a staged export and replaces the ZIP last.
 - `main-process/updates.js` owns release checks, channel filtering and update
   consent. App preferences stay in the existing view settings. Installation must
   wait for every document's normal close/save guard; a canceled or failed save
@@ -59,7 +64,8 @@ Use the existing plain JavaScript modules; a framework migration is not required
   template ships the same browser-compatible module. `narration.js` extracts
   actual emitted lines. `main-process/narration.js` owns authorized compiler
   artifacts, batch approval/cancellation, staged audio and binding publication.
-  `narrationProvider.js` owns installation-local credentials; UI receives only
+  `narrationProvider.js` owns installation-local credentials and the WAV speech
+  protocol; UI receives only
   connection metadata. Projects own recording policy in the existing atomic
   settings file. Dynamic tags remain source metadata, not baked audio.
 

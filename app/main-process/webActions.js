@@ -48,6 +48,7 @@ function createWebActions({ windows, app, dialog, refreshMenus, exists = fs.exis
                 case 'chooseWebTemplate': return actions.chooseWebTemplate(win);
                 case 'exportForWeb': return actions.exportForWeb(win);
                 case 'setIncludeMedia': return win.setIncludeMedia(value);
+                case 'setExportOption': return win.setExportOption(value);
                 case 'selectPreviewMode': return actions.selectPreviewMode(value, win);
                 case 'openBrowserPreview': return actions.openBrowserPreview(win);
                 default: throw new Error('Unknown web action.');

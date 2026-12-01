@@ -59,7 +59,7 @@ const webControls = connectWebControls({ setWebState(state) {
     openBrowserPreview: () => ipc.invoke('web-action', 'openBrowserPreview'),
     exportForWeb: () => ipc.invoke('web-action', 'exportForWeb'),
     onState(listener) {
-        const handler = (event, state) => { listener(state); storyMap.setIncludeMedia(state.includeMedia); };
+        const handler = (event, state) => { listener(state); storyMap.setWebExport(state); };
         ipc.on('web-state', handler);
         return () => ipc.removeListener('web-state', handler);
     }

@@ -185,12 +185,14 @@ editing is required. For example:
         "directory": "web",
         "script": "story.js",
         "includeTemplate": true,
+        "generateNarration": false,
+        "zip": false,
         "include": ["media/**"]
     }
 }
 ```
 
-**Export for web…** always writes compiled story data. Two settings in this
+**Export for web…** always writes compiled story data. Settings in this
 project file control what is copied alongside it. **Story settings → Web export →
 Include story media** adds or removes `media/**` without editing this file or
 changing other patterns. Advanced patterns remain editable in the project file:
@@ -207,6 +209,16 @@ changing other patterns. Advanced patterns remain editable in the project file:
   gets copied, so include only public files. Symlinks and paths outside the
   project are rejected; unmatched patterns copy nothing. Existing unrelated
   destination files are preserved.
+- `generateNarration` records missing or outdated narration before exporting,
+  using the installation's speech connection. It defaults to `false`. Enable
+  **Story settings → Web export → Update narration before exporting** to use it;
+  [narration setup and recording rules](../docs/narration.md#updates-when-exporting)
+  apply. Unchanged clips are reused, and failed or canceled recording stops export.
+- `zip` defaults to `false`. **Save export as ZIP** in the same settings changes
+  the destination chooser from a folder to a ZIP file. The ZIP contains a fresh
+  export with the same relative file paths, rather than the contents of an existing
+  output folder. Extract it to play or publish. A failed export leaves a previous
+  ZIP intact; exporting a ZIP does not replace the saved folder association.
 
 The File menu and Web options menu use this same export workflow
 (**Ctrl+Alt+S**, or **Cmd+Alt+S** on macOS). Set `includeTemplate` to `false` for

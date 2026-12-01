@@ -64,6 +64,22 @@ This checkbox controls the exact `media/**` pattern. Other custom patterns can
 still select media files. See [export settings](../templates/README.md) for advanced
 patterns and exports without a player template.
 
+**Update narration before exporting** records missing or outdated clips before
+**Export for web…** copies the files. It saves the story and adds missing line IDs
+first, reuses unchanged recordings, and stops the export if recording fails or is
+canceled. Configure the speech connection in **Narration audio** below. This
+option is off by default, independent of the save-time narration policy, and may
+incur provider charges when enabled. Dynamic paragraphs remain unrecorded.
+
+**Save export as ZIP** changes Export for web… to a ZIP save dialog. The archive
+contains the same selected template, compiled data and matching files, with their
+relative paths intact. Extract it before opening the game or uploading the files.
+It packages a fresh export, without unrelated files from a previous export folder.
+A failed export preserves the previous ZIP. This option also starts off.
+
+Both choices belong to the project and persist across app restarts and Save As.
+They do not affect Debug, live Preview, or the separate raw JSON export.
+
 ## Source and save behavior
 
 The main source holds the available voices and character mappings as ordinary

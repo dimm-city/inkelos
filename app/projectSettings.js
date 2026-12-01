@@ -19,16 +19,21 @@ function read(mainInkPath) {
     return settings;
 }
 
+function exportFlag(saved, key, fallback) {
+    if (saved[key] === undefined) return fallback;
+    if (typeof saved[key] !== 'boolean') throw new Error(`webExport.${key} must be a boolean.`);
+    return saved[key];
+}
+
 function webExport(settings, mainInkPath) {
-    const result = { includeTemplate: true, include: ['media/**'] };
+    const result = { includeTemplate: true, include: ['media/**'], generateNarration: false, zip: false };
     const saved = settings.webExport;
     if( saved === undefined ) return result;
     if( !saved || typeof saved != 'object' || Array.isArray(saved) ) {
         throw new Error('webExport must contain a JSON object.');
     }
-    if (saved.includeTemplate !== undefined) {
-        if (typeof saved.includeTemplate !== 'boolean') throw new Error('webExport.includeTemplate must be a boolean.');
-        result.includeTemplate = saved.includeTemplate;
+    for (const key of ['includeTemplate', 'generateNarration', 'zip']) {
+        result[key] = exportFlag(saved, key, result[key]);
     }
     if (saved.include !== undefined) {
         if (!Array.isArray(saved.include) || saved.include.some(pattern => typeof pattern !== 'string' || !pattern.trim() ||

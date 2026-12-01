@@ -51,7 +51,7 @@
   },
   "app/main-process/main.js": {
     "no-unused-vars": {
-      "count": 5
+      "count": 3
     }
   },
   "app/main-process/narration.js": {
@@ -59,7 +59,7 @@
       "count": 1
     },
     "preserve-caught-error": {
-      "count": 3
+      "count": 2
     }
   },
   "app/main-process/projectWindow.js": {
