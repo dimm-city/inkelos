@@ -56,7 +56,8 @@ jobs:
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
           xvfb-run -a npm run test:e2e
       - name: Author workflows
-        timeout-minutes: 5
+        # Intel macOS runners need headroom for the full UI suite.
+        timeout-minutes: 10
         if: runner.os != 'Linux'
         run: npm run test:e2e
       - name: Build native package
