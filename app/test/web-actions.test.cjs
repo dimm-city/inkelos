@@ -109,3 +109,12 @@ test('the media toggle uses the owning project and rejects subframes and other w
     await assert.rejects(f.actions.fromRenderer({ sender: {}, senderFrame: {} }, 'setIncludeMedia', false), /project window/);
     assert.deepEqual(changes, [false, true]);
 });
+
+test('export options use only the requesting project main frame', async () => {
+    const f = fixture(), changes = [];
+    f.win.setExportOption = value => changes.push(value);
+    const choice = { key: 'zip', value: true };
+    await f.actions.fromRenderer(f.event, 'setExportOption', choice);
+    await assert.rejects(f.actions.fromRenderer({ ...f.event, senderFrame: {} }, 'setExportOption', choice), /project window/);
+    assert.deepEqual(changes, [choice]);
+});

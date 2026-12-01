@@ -91,7 +91,7 @@ test('web controls receive active template, export directory and preview state a
     win.webExport = { template: path.join('templates', 'A <template>'), directory: '/exports/game' };
     win.browserPreview = {};
     win.refreshWebState();
-    assert.deepEqual(structuredClone(messages), [['web-state', { templateName: 'A <template>', directory: '/exports/game', includeMedia: true, previewEnabled: true,
+    assert.deepEqual(structuredClone(messages), [['web-state', { templateName: 'A <template>', directory: '/exports/game', includeMedia: true, generateNarration: false, zip: false, previewEnabled: true,
         previewMode: 'debug', previewUrl: null, previewStatus: 'waiting', previewError: null, templateRestarted: false }]]);
     win.browserWindow.isDestroyed = () => true;
     win.refreshWebState();
@@ -106,7 +106,7 @@ test('web controls follow template selection and restored project preferences', 
     fs.writeFileSync(settings, JSON.stringify({ webExport: { template: null, directory: 'web' } }));
     win.refreshProjectSettings(win.mainInkAbsPath);
     assert.deepEqual(structuredClone(messages.filter(message => message[0] === 'web-state').at(-1)?.[1]), {
-        templateName: 'Classic (built-in)', directory: path.join(path.dirname(settings), 'web'), includeMedia: true, previewEnabled: false,
+        templateName: 'Classic (built-in)', directory: path.join(path.dirname(settings), 'web'), includeMedia: true, generateNarration: false, zip: false, previewEnabled: false,
         previewMode: 'debug', previewUrl: null, previewStatus: 'off', previewError: null, templateRestarted: false
     });
 });
@@ -138,13 +138,29 @@ test('closing a healthy renderer still asks the project about unsaved work', asy
 
 test('Save As retains export inclusion settings while resetting the old destination', () => {
     const { root, win, handlers } = fixture();
-    win.webExport = { template: null, includeTemplate: false, include: [], directory: '/old', script: 'old.js' };
+    win.webExport = { template: null, includeTemplate: false, include: [], generateNarration: true, zip: true, directory: '/old', script: 'old.js' };
     const target = path.join(root, 'renamed.ink');
     handlers.get('main-file-saved')({ sender: {} }, target);
     assert.equal(win.webExport.includeTemplate, false);
     assert.deepEqual(Array.from(win.webExport.include), []); assert.equal(win.webExport.directory, null);
     const saved = Settings.webExport(Settings.read(target), target);
     assert.equal(saved.includeTemplate, false); assert.deepEqual(saved.include, []);
+    assert.equal(saved.generateNarration, true); assert.equal(saved.zip, true);
+});
+
+test('export options persist per project and invalid or failed writes use existing settings handling', () => {
+    const { win, settings, errors } = fixture();
+    for (const enabled of [true, false]) {
+        for (const key of ['generateNarration', 'zip']) win.setExportOption({ key, value: enabled });
+        win.refreshProjectSettings(win.mainInkAbsPath);
+        assert.equal(win.webExport.generateNarration, enabled); assert.equal(win.webExport.zip, enabled);
+    }
+    const original = fs.readFileSync(settings, 'utf8');
+    for (const value of [{ key: 'zip', value: 'false' }, { key: 'unknown', value: true }]) assert.throws(() => win.setExportOption(value), /valid export/);
+    assert.equal(fs.readFileSync(settings, 'utf8'), original);
+    fs.chmodSync(settings, 0o444); win.setExportOption({ key: 'zip', value: true });
+    assert.equal(errors.length, 1); assert.match(errors[0][1], /session/);
+    assert.equal(win.webExport.zip, true); assert.equal(fs.readFileSync(settings, 'utf8'), original);
 });
 
 test('the media toggle changes only the media glob and persists both choices for this project', () => {

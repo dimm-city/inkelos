@@ -56,11 +56,11 @@ async function rejectDestinationSymlink(file) {
     }
 }
 // Resolve before copying so a bad match cannot replace a working story first.
-async function includeFiles(source, destination, patterns) {
+async function includeFiles(source, destination, patterns, excluded = destination) {
     const files = [];
     if (!source || !patterns.length) return files;
     for await (const entry of fs.promises.glob(patterns, { cwd: source,
-        exclude: entry => contains(destination, path.resolve(source, entry)) })) {
+        exclude: entry => contains(excluded, path.resolve(source, entry)) })) {
         const file = path.resolve(source, entry), relative = path.relative(source, file);
         if (!contains(source, file)) throw new Error('Export includes must stay inside the project.');
         let from = source, to = destination;

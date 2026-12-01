@@ -136,44 +136,7 @@ ProjectWindow.prototype.exportJson = function() {
 
 ProjectWindow.templatesDirectory = () => path.join(electron.app.getPath('userData'), 'templates');
 
-ProjectWindow.prototype.refreshWebState = function() {
-    if (this.browserWindow.isDestroyed?.()) return;
-    this.browserWindow.webContents.send('web-state', {
-        templateName: this.webExport.template ? path.basename(this.webExport.template) : i18n._('Classic (built-in)'),
-        directory: this.webExport.directory || null,
-        includeMedia: ProjectSettings.webExport({ webExport: this.webExport }, this.mainInkAbsPath || 'Untitled.ink').include.includes('media/**'),
-        previewEnabled: !!this.browserPreview,
-        previewMode: this.previewMode || 'debug',
-        previewUrl: this.browserPreview?.build ? this.browserPreview.url : null,
-        previewStatus: this.browserPreview?.error ? 'error' : (this.browserPreview?.status || (this.browserPreview ? 'waiting' : 'off')),
-        previewError: this.browserPreview?.error || null,
-        templateRestarted: !!this.browserPreview?.templateRestarted
-    });
-}
-
-ProjectWindow.prototype.persistWebExport = function() {
-    if( !this.mainInkAbsPath || !Object.keys(this.webExport).length ) {
-        this.refreshWebState();
-        return;
-    }
-    try {
-        this.settings = ProjectSettings.writeWebExport(this.mainInkAbsPath, this.webExport);
-        this.unsavedWebExport = null;
-    } catch(error) {
-        this.unsavedWebExport = { ...this.webExport };
-        dialog.showErrorBox(i18n._('Project settings not saved'),
-            i18n._('Web export settings are active for this session, but could not be saved.') + '\n' + error.message);
-    }
-    this.refreshWebState();
-}
-
-ProjectWindow.prototype.setIncludeMedia = function(include) {
-    if (typeof include !== 'boolean') throw new Error('Include story media must be a boolean.');
-    const options = ProjectSettings.webExport({ webExport: this.webExport }, this.mainInkAbsPath || 'Untitled.ink');
-    this.webExport.include = options.include.filter(pattern => pattern !== 'media/**');
-    if (include) this.webExport.include.push('media/**');
-    this.persistWebExport();
-};
+Object.assign(ProjectWindow.prototype, require('./projectWebSettings')({ dialog, translate: text => i18n._(text) }));
 
 ProjectWindow.prototype.selectWebTemplate = async function(directory) {
     if( directory ) await validateDirectory(directory);
@@ -520,8 +483,12 @@ ipc.on('browser-preview-cancel', event => {
     if( win ) win.stopBrowserPreview().catch(error => console.error('Preview cleanup failed:', error));
 });
 
-ipc.handle('web-export-complete', async (event, directory, script) => {
+ipc.handle('web-export-complete', async (event, directory, script, archive = false) => {
     const win = ProjectWindow.withWebContents(event.sender);
+    if (archive) {
+        await dialog.showMessageBox(win.browserWindow, { type: 'info', message: i18n._('Game exported'), detail: directory, buttons: [i18n._('Done')] });
+        return;
+    }
     const previousDirectory = win.webExport.directory;
     win.webExport.directory = directory;
     win.webExport.script = script;

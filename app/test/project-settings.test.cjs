@@ -15,14 +15,34 @@ function fixture() {
     return { root, main: path.join(root, 'night-shift.ink'), file: path.join(root, 'night-shift.settings.json') };
 }
 
+test('export narration and ZIP options default off and round-trip independently per project', () => {
+    const { main, file } = fixture(), other = fixture();
+    const defaults = Settings.webExport({}, main);
+    assert.equal(defaults.generateNarration, false); assert.equal(defaults.zip, false);
+    fs.writeFileSync(file, JSON.stringify({ custom: 42, webExport: { include: ['audio/**'], template: null } }));
+    for (const enabled of [true, false]) {
+        Settings.writeWebExport(main, { generateNarration: enabled, zip: enabled });
+        const saved = Settings.webExport(Settings.read(main), main);
+        assert.equal(saved.generateNarration, enabled); assert.equal(saved.zip, enabled);
+        assert.deepEqual(saved.include, ['audio/**']); assert.equal(saved.template, null);
+        assert.equal(Settings.read(main).custom, 42);
+    }
+    assert.equal(Settings.webExport(Settings.read(other.main), other.main).zip, false);
+    const before = fs.readFileSync(file, 'utf8');
+    for (const key of ['generateNarration', 'zip']) for (const value of [null, 'true', 1]) {
+        assert.throws(() => Settings.writeWebExport(main, { [key]: value }), /boolean/);
+        assert.equal(fs.readFileSync(file, 'utf8'), before);
+    }
+});
+
 test('web preferences preserve authored settings and portable project paths', function() {
     const { root, main, file } = fixture();
     const existing = { customInkSnippets: [{ name: 'Example', ink: 'Text' }], instructionPrefix: '>>>', extra: 42, webExport: { authorOption: true } };
     fs.writeFileSync(file, JSON.stringify(existing));
-    const value = { includeTemplate: true, include: ['media/**'], template: path.join(root, 'template'), directory: path.join(root, 'web'), script: 'story.js' };
+    const value = { includeTemplate: true, include: ['media/**'], generateNarration: false, zip: false, template: path.join(root, 'template'), directory: path.join(root, 'web'), script: 'story.js' };
     Settings.writeWebExport(main, value);
     const saved = Settings.read(main);
-    assert.deepEqual(saved, { ...existing, webExport: { authorOption: true, includeTemplate: true, include: ['media/**'], template: 'template', directory: 'web', script: 'story.js' } });
+    assert.deepEqual(saved, { ...existing, webExport: { authorOption: true, ...value, template: 'template', directory: 'web' } });
     assert.deepEqual(Settings.webExport(saved, main), value);
     const previousDirectory = process.cwd();
     fs.mkdirSync(path.join(root, 'nested'));
@@ -76,7 +96,7 @@ test('read-only and symlinked settings preserve the existing bytes', function() 
 test('missing settings reset preferences and invalid web targets are rejected', function() {
     const { main, file } = fixture();
     assert.deepEqual(Settings.read(main), {});
-    assert.deepEqual(Settings.webExport({}, main), { includeTemplate: true, include: ['media/**'] });
+    assert.deepEqual(Settings.webExport({}, main), { includeTemplate: true, include: ['media/**'], generateNarration: false, zip: false });
     for (const webExport of [null, [], { template: 123 }, { directory: '' }, { script: '../story.js' }, { script: 'index.html' }]) {
         assert.throws(() => Settings.webExport({ webExport }, main));
     }
@@ -117,13 +137,13 @@ test('Story Map presentation survives layout/export updates and rejects invalid 
 
 test('web export flags and copy globs default simply and preserve explicit choices', () => {
     const { main, file } = fixture();
-    const defaults = { includeTemplate: true, include: ['media/**'] };
+    const defaults = { includeTemplate: true, include: ['media/**'], generateNarration: false, zip: false };
     assert.deepEqual(Settings.webExport({}, main), defaults);
     fs.writeFileSync(file, JSON.stringify({ extra: 42, storyMap: { positions: {} }, webExport: { custom: true } }));
     const value = { includeTemplate: false, include: ['audio/**', 'story-assets.json'] };
     Settings.writeWebExport(main, value); Settings.writeWebExport(main, { template: null });
     const saved = Settings.read(main);
-    assert.deepEqual(Settings.webExport(saved, main), { ...value, template: null });
+    assert.deepEqual(Settings.webExport(saved, main), { ...defaults, ...value, template: null });
     assert.equal(saved.extra, 42); assert.deepEqual(saved.storyMap, { positions: {} }); assert.equal(saved.webExport.custom, true);
     const previous = fs.readFileSync(file, 'utf8');
     for (const invalid of [{ includeTemplate: null }, { include: 'media/**' }, { include: [1] }, { include: ['../private/**'] }]) {

@@ -98,6 +98,9 @@ async function cleanClose(window) {
 
 describe('packaged and development author workflows', function() {
     this.timeout(30000);
+    it('updates missing and outdated narration on export and packages ZIP or folder output using saved project options', async function() {
+        await require('./export-options.cjs').exportOptionsWorkflow({ app, page, projectDir, menu, show, setValue, save });
+    });
     before(async function() {
         root = await fs.mkdtemp(path.join(os.tmpdir(), 'inky-e2e-'));
         const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
@@ -635,41 +638,7 @@ describe('packaged and development author workflows', function() {
     });
 
     it('uses saved template setting and globs to export site data without requiring a template', async function() {
-        await fs.mkdir(path.join(projectDir, 'media'));
-        await fs.writeFile(path.join(projectDir, 'media/public.txt'), 'copied as-is');
-        const settings = path.join(projectDir, 'story.settings.json');
-        await fs.writeFile(settings, JSON.stringify({ extra: 42, webExport: { template: '/unavailable-template', includeTemplate: false, include: ['media/**'] } }));
-        await page.evaluate(filename => require('electron').ipcRenderer.send('project-settings-needs-reload', filename), path.join(projectDir, 'story.ink'));
-        await page.waitForFunction(() => document.querySelector('.web-template').textContent.includes('unavailable-template'));
-        const output = path.join(projectDir, 'site'); await fs.mkdir(output);
-        await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, output);
-        await menu('Export for web...');
-        await page.waitForFunction(directory => { try { return require('fs').readFileSync(directory + '/story.js', 'utf8').startsWith('var storyContent = '); } catch { return false; } }, output);
-        assert.deepEqual((await fs.readdir(output)).sort(), ['media', 'story.js']);
-        assert.equal(await fs.readFile(path.join(output, 'media/public.txt'), 'utf8'), 'copied as-is');
-        await page.waitForFunction(filename => JSON.parse(require('fs').readFileSync(filename)).webExport.directory === 'site', settings);
-        const saved = JSON.parse(await fs.readFile(settings, 'utf8'));
-        const menuState = await app.evaluate(({ Menu }) => {
-            const items = Menu.getApplicationMenu().items.flatMap(item => item.submenu?.items || []);
-            return {
-                openEnabled: items.find(item => item.label === 'Open exported game').enabled,
-                shortcut: items.find(item => item.label === 'Export for web...').accelerator,
-                oldAction: items.some(item => item.label === 'Export story content only...')
-            };
-        });
-        assert.deepEqual(menuState, { openEnabled: false, shortcut: 'CmdOrCtrl+Alt+S', oldAction: false });
-        assert.equal(saved.extra, 42); assert.equal(saved.webExport.includeTemplate, false);
-        assert.deepEqual(saved.webExport.include, ['media/**']);
-        const data = await fs.readFile(path.join(output, 'story.js'));
-        saved.webExport = { ...saved.webExport, template: null, includeTemplate: true, include: [] };
-        await fs.writeFile(settings, JSON.stringify(saved));
-        await page.evaluate(filename => require('electron').ipcRenderer.send('project-settings-needs-reload', filename), path.join(projectDir, 'story.ink'));
-        await page.waitForFunction(() => document.querySelector('.web-template').textContent.includes('Classic'));
-        await setValue('Updated story content.\n-> END\n');
-        await webAction('.web-export', 'Export for web...');
-        await page.waitForFunction(directory => require('fs').existsSync(directory + '/index.html'), output);
-        assert.notDeepEqual(await fs.readFile(path.join(output, 'story.js')), data, 'Every export updates compiled data');
-        assert.equal(await fs.readFile(path.join(output, 'media/public.txt'), 'utf8'), 'copied as-is', 'An empty include list preserves destination assets');
+        await require('./export-options.cjs').siteDataWorkflow({ app, page, projectDir, menu, setValue, webAction });
     });
 
     it('imports a template, exports a playable game and hot updates preserve the game and browser tab', async function() {
@@ -750,6 +719,7 @@ describe('packaged and development author workflows', function() {
             const openSettings = async () => { if (!await settings.isVisible()) await page.locator('#story-settings').click(); };
             await openSettings();
             await settings.getByLabel('Narration update policy').selectOption('manual');
+            if (!await settings.getByLabel('Speech endpoint', { exact: true }).isVisible()) await settings.locator('summary').filter({ hasText: 'Speech provider' }).click();
             await settings.getByLabel('Speech endpoint', { exact: true }).fill('http://127.0.0.1:' + server.address().port + '/v1/audio/speech');
             await settings.getByLabel('Speech model', { exact: true }).fill('test-speech');
             await settings.getByLabel('Speech API key', { exact: true }).fill('local-test-secret');

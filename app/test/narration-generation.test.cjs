@@ -90,7 +90,9 @@ test('speech requests preserve exact payloads, refuse redirects and hide endpoin
         };
         assert.deepEqual(await requestSpeech(provider, { id: 'line', text: 'Exact words.', voice: 'sadie' }), wav());
         global.fetch = async () => { throw Error('secret https://speech.example/private'); };
-        await assert.rejects(requestSpeech(provider, { id: 'line' }), error => !error.message.includes('secret') && !error.message.includes('speech.example'));
+        await assert.rejects(requestSpeech(provider, { id: 'line' }), error => !error.message.includes('secret') && !error.message.includes('speech.example') && !error.cause);
+        global.fetch = async () => { throw Error('HTTP secret https://speech.example/private'); };
+        await assert.rejects(requestSpeech(provider, { id: 'line' }), error => !error.message.includes('secret') && !error.message.includes('speech.example') && !error.cause);
         global.fetch = async () => new Response('secret error body', { status: 401 });
         await assert.rejects(requestSpeech(provider, { id: 'line' }), /HTTP 401/);
     } finally { global.fetch = original; }

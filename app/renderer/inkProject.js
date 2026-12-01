@@ -389,80 +389,16 @@ InkProject.prototype.save = function(afterSaveCallback) {
     return promise;
 }
 
-// JSON export suggestions are independent of the saved web-export association.
-InkProject.prototype.export = function(exportType, webExport = {}) {
-    if( !this.ready ) {
-        alert(i18n._('Project not quite fully loaded! Please try exporting again in a couple of seconds...'));
-        return;
-    }
-    const compileId = LiveCompiler.exportJson(exportType != 'json', async (err, compiledJsonTempPath) => {
-        if( err ) { alert(`${i18n._('Could not export:')} ${err}`); return; }
-        try {
-            let target;
-            if( exportType == 'web' ) {
-                const result = await ipcRenderer.invoke('showOpenDialog', {
-                    title: i18n._('Export game to folder'),
-                    buttonLabel: i18n._('Export'),
-                    defaultPath: webExport.directory || this.mainInk.projectDir,
-                    properties: ['openDirectory', 'createDirectory']
-                });
-                if( result.canceled ) return;
-                target = result.filePaths[0];
-                const template = webExport.template || null;
-                const script = await this.buildForWeb(compileId, target, template);
-                await ipcRenderer.invoke('web-export-complete', target, script);
-            } else {
-                const result = await ipcRenderer.invoke('showSaveDialog', {
-                    defaultPath: this.defaultJSONExportPath || (this.mainInk.absolutePath() || 'Untitled.ink').replace(/\.ink$/, '') + '.json',
-                    filters: [{ name: i18n._('JSON files'), extensions: ['json'] }]
-                });
-                if( result.canceled || !result.filePath ) return;
-                target = result.filePath;
-                await WebTemplates.rejectDestinationSymlink(target);
-                await fs.promises.copyFile(compiledJsonTempPath, target);
-                this.defaultJSONExportPath = target;
-            }
-        } catch(error) {
-            alert(`${i18n._('Could not export:')} ${error.message}`);
-        } finally {
-            ipcRenderer.send('release-export', compileId);
-        }
-    });
-}
+Object.assign(InkProject.prototype, require('./projectExport')({ ipc: ipcRenderer, compiler: LiveCompiler, translate: text => i18n._(text), notify: message => alert(message) }));
 
-InkProject.prototype.exportJson = function() {
-    this.export('json');
-}
-
-InkProject.prototype.exportForWeb = function(webExport) {
-    this.export('web', webExport);
-}
-
-InkProject.prototype.jsFilename = function() {
-    // Derive story content js file from root ink filename
-    // Remove .ink extension if it's ".ink"
-    var mainInkRootName = this.mainInk.filename();
-    if( path.extname(mainInkRootName) == ".ink" )
-        mainInkRootName = path.basename(mainInkRootName, ".ink");
-    var jsContentFilename = mainInkRootName+".js";
-
-    // Avoid naming collision with our own main.js
-    // (if user chose "main.ink" for their root ink)
-    if( jsContentFilename == "main.js" ) {
-        jsContentFilename = "story.js";
-    }
-
-    return jsContentFilename;
-}
-
-InkProject.prototype.buildForWeb = function(sessionId, targetDirectory, templateDirectory = null, metadata = null) {
-    const tags = this.mainInk.symbols.globalDictionaryStyleTags;
-    return ipcRenderer.invoke('build-web-game', {
-        sessionId, directory: targetDirectory, template: templateDirectory,
-        script: metadata ? metadata.script : this.jsFilename(),
-        title: metadata ? metadata.title : (tags && tags.title || path.basename(targetDirectory))
-    });
-}
+InkProject.prototype.prepareNarration = async function(nodes) {
+    if (!nodes) nodes = require('./storyMapModel').buildStoryMap([this.mainInk, ...this.files.filter(file => file !== this.mainInk)]).nodes;
+    this.preparingNarration = true;
+    try {
+        require('./inkNarration').ensureNarrationIds(nodes);
+        if (!(await this.save())) throw Error('Save the story successfully before recording.');
+    } finally { this.preparingNarration = false; }
+};
 
 // Narration uses its own immutable compilation and host-owned recording batch.
 InkProject.prototype.generateNarration = function({ automatic = false } = {}) {
@@ -474,13 +410,7 @@ InkProject.prototype.generateNarration = function({ automatic = false } = {}) {
         const files = [this.mainInk, ...this.files.filter(file => file !== this.mainInk)];
         const nodes = buildStoryMap(files).nodes;
         if (automatic && !nodes.some(node => node.narration?.voice || node.textBlocks.some(block => block.paragraphs.some(paragraph => paragraph.voice)))) return;
-        if (!automatic) {
-            this.preparingNarration = true;
-            try {
-                require('./inkNarration').ensureNarrationIds(nodes);
-                if (!(await this.save())) throw Error('Save the story successfully before recording.');
-            } finally { this.preparingNarration = false; }
-        }
+        if (!automatic) await this.prepareNarration(nodes);
         if (this.disposed || !this.mainInk.absolutePath() || this.hasUnsavedChanges) return;
         const revision = this.narrationRevision || 0;
         const paths = this.files.map(file => file.absolutePath()).filter(Boolean);
@@ -501,7 +431,11 @@ InkProject.prototype.generateNarration = function({ automatic = false } = {}) {
             return result;
         } finally { if (compileId) ipcRenderer.send('release-export', compileId); }
     };
-    const task = run(); this.narrationTask = task;
+    return this.trackNarrationTask(run());
+};
+
+InkProject.prototype.trackNarrationTask = function(task) {
+    this.narrationTask = task;
     task.finally(() => {
         if (this.narrationTask === task) this.narrationTask = null;
         const again = this.narrationAgain; this.narrationAgain = false;
