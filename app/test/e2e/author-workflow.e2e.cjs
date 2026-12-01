@@ -700,6 +700,9 @@ describe('packaged and development author workflows', function() {
         await webAction('.browser-preview', null, 'live-browser-preview');
     });
     it('configures local speech, records changed lines by policy and exports dynamic voice tags', async function() {
+        // Another project can leave an installation-wide provider configured.
+        // Fixture saves must not start recording before this test connects its server.
+        await page.evaluate(() => require('electron').ipcRenderer.invoke('narration-policy-save', 'manual'));
         this.timeout(45000);
         const http = require('node:http'), calls = [];
         const bytes = Buffer.alloc(46); bytes.write('RIFF'); bytes.writeUInt32LE(38, 4); bytes.write('WAVEfmt ', 8); bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22); bytes.writeUInt32LE(24000, 24); bytes.writeUInt32LE(48000, 28); bytes.writeUInt16LE(2, 32); bytes.writeUInt16LE(16, 34); bytes.write('data', 36); bytes.writeUInt32LE(2, 40);
@@ -718,7 +721,6 @@ describe('packaged and development author workflows', function() {
             const settings = page.locator('.story-settings');
             const openSettings = async () => { if (!await settings.isVisible()) await page.locator('#story-settings').click(); };
             await openSettings();
-            await settings.getByLabel('Narration update policy').selectOption('manual');
             if (!await settings.getByLabel('Speech endpoint', { exact: true }).isVisible()) await settings.locator('summary').filter({ hasText: 'Speech provider' }).click();
             await settings.getByLabel('Speech endpoint', { exact: true }).fill('http://127.0.0.1:' + server.address().port + '/v1/audio/speech');
             await settings.getByLabel('Speech model', { exact: true }).fill('test-speech');
