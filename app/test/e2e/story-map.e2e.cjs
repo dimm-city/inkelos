@@ -69,7 +69,8 @@ describe('Svelte Story Map in the real app', function() {
         const close = async()=>{const button=page.getByRole('button',{name:'Back to map',exact:true});if(await button.isVisible())await button.click();};
         const card = id => page.locator('.svelte-flow__node[data-id="'+id+'"]');
         const select = async id=>{await close();await card(id).getByRole('button',{name:/^Edit /}).click();};
-        const undoSource = async()=>{await page.getByRole('button',{name:'Source',exact:true}).click();await page.locator('#editor .cm-content').focus();await page.keyboard.press(modifier+'+z');await page.getByRole('button',{name:'Visual',exact:true}).click();};
+        // Showing the map re-measures every card in one batch; until then cards are hidden and ports ignore drags.
+        const undoSource = async()=>{await page.getByRole('button',{name:'Source',exact:true}).click();await page.locator('#editor .cm-content').focus();await page.keyboard.press(modifier+'+z');await page.getByRole('button',{name:'Visual',exact:true}).click();await card('story.ink#home').waitFor();};
         const selectSourceText = text=>page.evaluate(text=>{
             const {EditorView}=require('@codemirror/view');const view=EditorView.findFromDOM(document.querySelector('#editor .cm-editor'));
             const from=view.state.doc.toString().indexOf(text);if(from<0)throw Error('Missing source '+text);
