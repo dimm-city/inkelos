@@ -63,10 +63,20 @@ test('a watch error on one path (EBUSY while a file is copied in) is handled, no
         assert.equal(warnings.length, 1); assert.match(warnings[0], /EBUSY/);
     } finally { console.warn = warn; }
 });
+test('a watch error that arrives after disposal closed the real watcher is handled, not thrown', async () => {
+    const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'inky-dispose-watch-')), warnings = [], { project } = fixture();
+    const warn = console.warn; console.warn = (...args) => warnings.push(args.join(' '));
+    try {
+        project.mainInk = { projectDir: root }; project.files = []; project.startFileWatching(); project.dispose();
+        const denied = Object.assign(new Error("EPERM: operation not permitted, watch 'C:\\story\\.narration-stage-a'"), { code: 'EPERM' });
+        assert.doesNotThrow(() => project.fileWatcher.emit('error', denied));
+        assert.equal(warnings.length, 1); assert.match(warnings[0], /EPERM/);
+    } finally { console.warn = warn; await project.fileWatcher.close(); fs.rmSync(root, { recursive: true, force: true }); }
+});
 test('project disposal closes its watcher and disposes files once', () => {
     const { project } = fixture(); let closes = 0, listeners = 0, files = 0;
     project.files = [{ dispose: () => files++ }, { dispose: () => files++ }];
-    project.fileWatcher = { removeAllListeners: () => listeners++, close: () => closes++ };
+    project.fileWatcher = { removeAllListeners() { listeners++; return this; }, close: async () => closes++, on() { return this; } };
     project.dispose(); project.dispose();
     assert.equal(closes, 1); assert.equal(listeners, 1); assert.equal(files, 2);
 });
