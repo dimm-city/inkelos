@@ -304,7 +304,7 @@ describe('packaged and development author workflows', function() {
             window.reloadedPlayReady = false;
             require('electron').ipcRenderer.once('play-requires-input', () => { window.reloadedPlayReady = true; });
         });
-        await fs.writeFile(path.join(projectDir, 'chapter.ink'), longChapter.replace('Coins:', 'Balance:'));
+        await writeAtomic(path.join(projectDir, 'chapter.ink'), longChapter.replace('Coins:', 'Balance:'));
         await page.waitForFunction(() => require('./editorView.js').EditorView.getValue().includes('Balance:'));
         testStage = 'checking restored cursor and scroll';
         await page.waitForFunction(pos => {
@@ -741,7 +741,7 @@ describe('packaged and development author workflows', function() {
             await settings.getByRole('button', { name: '← Back to editor', exact: true }).click();
             await setValue(chapter.replace('Hello.', 'Welcome.').replace('Bring the supplies.', 'Bring the medicine.')); await save();
             await waitForStoryRecording(page, projectDir, 'medic', 'Bring the medicine.'); assert.equal(calls.length, 4); assert.equal(calls.at(-1).voice, 'sadie');
-            await fs.writeFile(path.join(projectDir, 'chapter.ink'), chapter.replace('Hello.', 'Welcome.').replace('Bring the supplies.', 'Bring the bandages.'));
+            await writeAtomic(path.join(projectDir, 'chapter.ink'), chapter.replace('Hello.', 'Welcome.').replace('Bring the supplies.', 'Bring the bandages.'));
             await waitForStoryRecording(page, projectDir, 'medic', 'Bring the bandages.');
             assert.equal(calls.length, 5); assert.equal(calls.at(-1).voice, 'sadie');
             await webAction('.web-template', null, 'web-template');
