@@ -15,16 +15,23 @@ function fixture() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inky-window-test-'));
     roots.push(root);
     const file = path.join(__dirname, '../main-process/projectWindow.js');
-    const realRequire = createRequire(file), errors = [], handlers = new Map();
+    const realRequire = createRequire(file), errors = [], messages = [], handlers = new Map();
     const electron = {
         app: { getPath: () => root },
         ipcMain: { on: (name, fn) => handlers.set(name, fn), handle() {} },
-        dialog: { showErrorBox: (...args) => errors.push(args) }
+        dialog: { showErrorBox: (...args) => errors.push(args), showMessageBox: async (...args) => { messages.push(args); return { response: 0 }; } }
+    };
+    const load = (source, require) => {
+        const context = { module: { exports: {} }, __dirname: path.dirname(file), console, process, setTimeout, clearTimeout, require };
+        context.exports = context.module.exports;
+        vm.runInNewContext(fs.readFileSync(source, 'utf8'), context, { filename: source });
+        return context.module.exports;
     };
     const context = {
         module: { exports: {} }, __dirname: path.dirname(file), console, process,
         require(name) {
             if (name === 'electron') return electron;
+            if (name === './settingsReadError.js') return load(path.join(path.dirname(file), 'settingsReadError.js'), context.require);
             if (name === './i18n/i18n.js') return { _: text => text };
             if (name === './inklecate.js') return { Inklecate: {} };
             return realRequire(name);
@@ -36,12 +43,12 @@ function fixture() {
     win.mainInkAbsPath = path.join(root, 'story.ink');
     win.webExport = {};
     win.settings = {};
-    win.browserWindow = { webContents: { send() {} } };
+    win.browserWindow = { webContents: { send() {} }, isDestroyed: () => false };
     const template = path.join(root, 'template');
     fs.mkdirSync(template);
     fs.writeFileSync(path.join(template, 'index.html'), '<html></html>');
     context.module.exports.ProjectWindow.withWebContents = () => win;
-    return { root, win, errors, template, handlers, settings: Settings.filename(win.mainInkAbsPath) };
+    return { root, win, errors, messages, template, handlers, settings: Settings.filename(win.mainInkAbsPath) };
 }
 
 test('a session-only template survives saving the story and can be persisted after recovery', async function() {
@@ -63,6 +70,27 @@ test('a session-only template survives saving the story and can be persisted aft
     Settings.writeWebExport(win.mainInkAbsPath, { template: null });
     win.refreshProjectSettings(win.mainInkAbsPath);
     assert.equal(win.webExport.template, null, 'Successful persistence must clear the session override');
+});
+
+test('a settings file read while it is half written is read again, with no blocking error box', async function() {
+    const { win, errors, messages, settings } = fixture();
+    fs.writeFileSync(settings, '{"webExport":{"template":nu');
+    win.refreshProjectSettings(win.mainInkAbsPath);
+    assert.deepEqual(errors, [], 'a blocking error box would freeze the main process');
+    fs.writeFileSync(settings, '{"webExport":{"template":null},"customInkSnippets":["done"]}');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    assert.deepEqual(win.settings.customInkSnippets, ['done']);
+    assert.deepEqual(errors, []); assert.deepEqual(messages, []);
+});
+
+test('a settings file that stays unreadable is reported once, without blocking', async function() {
+    const { win, errors, messages, settings } = fixture();
+    fs.writeFileSync(settings, '{"webExport":');
+    win.refreshProjectSettings(win.mainInkAbsPath);
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    assert.deepEqual(errors, []);
+    assert.equal(messages.length, 1);
+    assert.match(messages[0][1].detail, /Unexpected end of JSON input/);
 });
 
 test('selection keeps the library path when a template folder is a symlink', async function() {
