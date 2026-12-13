@@ -16,3 +16,8 @@ AppImage
 .DS_Store
 
 app/renderer/story-map/generated/
+
+# Copied from @dimm-city/ui by build/copy-ui-core.cjs (npm install)
+templates/dimm-city/tokens.css
+templates/dimm-city/fonts.css
+templates/dimm-city/fonts/

@@ -238,7 +238,7 @@
   ui.appearance.value = document.documentElement.dataset.appearance || 'system';
   ui.appearance.addEventListener('change', () => {
     const mode = ui.appearance.value;
-    document.documentElement.dataset.appearance = mode;
+    window.dimmAppearance(mode);
     try { localStorage.setItem('dimm-ink:appearance', mode); ui['appearance-status'].hidden = true; }
     catch {
       ui['appearance-status'].textContent = 'Appearance changed for this visit. This browser could not remember it.';

@@ -1,7 +1,3 @@
-@font-face{font-family:lixdu;src:url(fonts/lixdu.woff) format('woff');font-display:swap}
-@font-face{font-family:'Titillium Web';src:url(fonts/titillium-web-400.ttf) format('truetype');font-weight:400;font-display:swap}
-@font-face{font-family:'Titillium Web';src:url(fonts/titillium-web-600.ttf) format('truetype');font-weight:600;font-display:swap}
-@font-face{font-family:Tomorrow;src:url(fonts/tomorrow-400.ttf) format('truetype');font-display:swap}
 *{box-sizing:border-box}[hidden]{display:none!important}
 :root{--font-display:lixdu,Impact,sans-serif;--font-body:'Titillium Web',system-ui,sans-serif;--font-label:Tomorrow,monospace}
 body{margin:0;background:var(--page);color:var(--text);font:18px/1.55 var(--font-body)}
