@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { createRequire } = require('node:module');
 function fixture(response = 2, watch) {
     const filename = path.join(__dirname, '../renderer/inkProject.js'), realRequire = createRequire(filename), sent = [];
-    const view = { setFiles() {}, setMainInkFilename() {} };
+    const view = { saves: 0, setFiles() {}, setMainInkFilename() {}, saveCursorPos() { view.saves++; }, restoreCursorPos() {} };
     const context = { exports: {}, console, clearTimeout, setTimeout, require(name) {
         if (name === 'electron') return { ipcRenderer: { on() {}, send: (...args) => sent.push(args), invoke: async () => ({ response }) } };
         if (name === 'chokidar' && watch) return { watch };
@@ -18,7 +18,7 @@ function fixture(response = 2, watch) {
     } };
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), context, { filename });
     const Project = context.exports.InkProject, project = Object.create(Project.prototype);
-    return { Project, project, sent };
+    return { Project, project, sent, view };
 }
 test('the source watcher prunes temporary narration folders while retaining source and project settings', () => {
     let options;
@@ -72,6 +72,22 @@ test('a watch error that arrives after disposal closed the real watcher is handl
         assert.doesNotThrow(() => project.fileWatcher.emit('error', denied));
         assert.equal(warnings.length, 1); assert.match(warnings[0], /EPERM/);
     } finally { console.warn = warn; await project.fileWatcher.close(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+test('the source watcher waits for in-place saves to finish writing before reporting a change', () => {
+    let options;
+    const { project } = fixture(2, (_root, value) => { options = value; return { on() { return this; } }; });
+    project.mainInk = { projectDir: '/story' }; project.startFileWatching();
+    assert(options.awaitWriteFinish, 'A truncate followed by a write must reach the reload as one change');
+});
+test('a second change while a reload of the same file is pending does not save the cursor again', async () => {
+    const handlers = {}, { project, view } = fixture(2, () => ({ on(event, handler) { handlers[event] = handler; return this; } }));
+    let finish; const pending = new Promise(resolve => { finish = resolve; });
+    const file = { relativePath: () => 'story.ink', absolutePath: () => '/story/story.ink', reconcileDisk: () => pending };
+    project.mainInk = file; project.files = [file]; project.activeInkFile = file; project.disposed = true;
+    project.mainInk.projectDir = '/story'; project.startFileWatching();
+    const first = handlers.change('/story/story.ink'), second = handlers.change('/story/story.ink');
+    finish(); await Promise.all([first, second]);
+    assert.equal(view.saves, 1);
 });
 test('project disposal closes its watcher and disposes files once', () => {
     const { project } = fixture(); let closes = 0, listeners = 0, files = 0;
