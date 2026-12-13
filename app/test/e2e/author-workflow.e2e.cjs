@@ -6,6 +6,7 @@ const { pathToFileURL } = require('node:url');
 const vm = require('node:vm');
 const { Story } = require('inkjs');
 const { waitForStoryRecording } = require('./story-assets.cjs');
+const { trapCloseStall, closeWindow } = require('./close-stall.cjs');
 const { _electron, chromium } = require('playwright-core');
 
 const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
@@ -91,9 +92,7 @@ async function cleanClose(window) {
         const project = require('./inkProject.js').InkProject.currentProject;
         if (project) project.hasUnsavedChanges = false;
     });
-    const closed = window.waitForEvent('close');
-    await (await app.browserWindow(window)).evaluate(window => window.close());
-    await closed;
+    await closeWindow(app, window);
 }
 
 describe('packaged and development author workflows', function() {
@@ -202,7 +201,7 @@ describe('packaged and development author workflows', function() {
                 const project = require('./inkProject.js').InkProject.currentProject;
                 if (project) project.hasUnsavedChanges = false;
             }).catch(() => {});
-            await app.close();
+            await trapCloseStall(app, () => app.close());
         }
         if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     });
