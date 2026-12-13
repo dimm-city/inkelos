@@ -6,7 +6,8 @@ const { pathToFileURL } = require('node:url');
 const vm = require('node:vm');
 const { Story } = require('inkjs');
 const { waitForStoryRecording } = require('./story-assets.cjs');
-const { trapCloseStall, closeWindow } = require('./close-stall.cjs');
+const { writeAtomic } = require('./project-files.cjs');
+const teardown = require('./close-stall.cjs');
 const { _electron, chromium } = require('playwright-core');
 
 const sourceRoot = path.resolve(process.env.INKY_SOURCE_ROOT || path.join(__dirname, '../../..'));
@@ -86,15 +87,6 @@ async function settledEditorViewport() {
     }));
 }
 
-async function cleanClose(window) {
-    if (!window || window.isClosed()) return;
-    await window.evaluate(() => {
-        const project = require('./inkProject.js').InkProject.currentProject;
-        if (project) project.hasUnsavedChanges = false;
-    });
-    await closeWindow(app, window);
-}
-
 describe('packaged and development author workflows', function() {
     this.timeout(30000);
     it('updates missing and outdated narration on export and packages ZIP or folder output using saved project options', async function() {
@@ -131,6 +123,7 @@ describe('packaged and development author workflows', function() {
                 if (url.startsWith('http://127.0.0.1')) global.inkyTestResolvePreview?.(url);
             };
         });
+        await teardown.recordErrorBoxes(app);
     });
 
     beforeEach(async function() {
@@ -190,19 +183,14 @@ describe('packaged and development author workflows', function() {
                 this.currentTest.title.replace(/[^a-z0-9]+/gi, '-') + '.json'), JSON.stringify(details, null, 2));
         }
         if (context) await context.close();
-        await cleanClose(page); page = null;
+        await teardown.closeProjectWindow(app, page); page = null;
         assert.deepEqual(pageErrors, [], 'Renderer exceptions');
+        assert.deepEqual(await teardown.takeErrorBoxes(app), [], 'Blocking error boxes');
     });
 
     after(async function() {
         if (browser) await browser.close();
-        if (app) {
-            for (const window of app.windows()) await window.evaluate(() => {
-                const project = require('./inkProject.js').InkProject.currentProject;
-                if (project) project.hasUnsavedChanges = false;
-            }).catch(() => {});
-            await trapCloseStall(app, () => app.close());
-        }
+        if (app) await teardown.closeApp(app);
         if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     });
 
@@ -610,7 +598,7 @@ describe('packaged and development author workflows', function() {
         await fs.writeFile(path.join(projectDir, 'media/picture.txt'), 'picture');
         await fs.writeFile(path.join(projectDir, 'audio/clip.txt'), 'audio');
         const filename = path.join(projectDir, 'story.settings.json');
-        await fs.writeFile(filename, JSON.stringify({ custom: 42, webExport: { includeTemplate: false, include: ['media/**', 'audio/**'], custom: 'keep' } }));
+        await writeAtomic(filename, JSON.stringify({ custom: 42, webExport: { includeTemplate: false, include: ['media/**', 'audio/**'], custom: 'keep' } }));
         await page.evaluate(main => require('electron').ipcRenderer.send('project-settings-needs-reload', main), path.join(projectDir, 'story.ink'));
         await page.locator('#story-settings').click();
         const toggle = page.getByRole('checkbox', { name: 'Include story media', exact: false });
@@ -674,7 +662,7 @@ describe('packaged and development author workflows', function() {
         const settingsPath = path.join(projectDir, 'story.settings.json');
         const settings = JSON.parse(await fs.readFile(settingsPath, 'utf8'));
         settings.webExport.includeTemplate = false;
-        await fs.writeFile(settingsPath, JSON.stringify(settings));
+        await writeAtomic(settingsPath, JSON.stringify(settings));
         await page.evaluate(filename => require('electron').ipcRenderer.send('project-settings-needs-reload', filename), path.join(projectDir, 'story.ink'));
         await app.evaluate((_, directory) => { global.inkyTestPicker = { canceled: false, filePaths: [directory] }; }, output);
         await fs.writeFile(scriptTarget, '// previous export');
