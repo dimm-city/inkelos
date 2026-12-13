@@ -248,7 +248,8 @@ InkProject.prototype.startFileWatching = function() {
     if( this.fileWatcher )
         this.fileWatcher.close();
 
-    this.fileWatcher = chokidar.watch(this.mainInk.projectDir, WATCH_OPTIONS);
+    // fs.watch can fail on one path (EBUSY on Windows while a file is copied in); unheard, chokidar's "error" would throw.
+    this.fileWatcher = chokidar.watch(this.mainInk.projectDir, WATCH_OPTIONS).on("error", console.warn);
 
     const isInkFile = fileAbsPath => path.extname(fileAbsPath) == '.ink';
 
@@ -548,8 +549,9 @@ InkProject.prototype.dispose = function() {
     if (this.narrationTask) ipcRenderer.send('narration-cancel');
     this.recovery?.dispose();
     if (this.fileWatcher) {
-        this.fileWatcher.removeAllListeners();
-        this.fileWatcher.close();
+        // close() drops every listener, yet an fs call already in flight can still report an error.
+        this.fileWatcher.removeAllListeners().close();
+        this.fileWatcher.on("error", console.warn);
     }
     for (const file of this.files) file.dispose();
 }

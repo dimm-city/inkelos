@@ -259,7 +259,7 @@ ProjectWindow.prototype.refreshProjectSettings = function(rootInkFilePath) {
         this.settings = settings;
         this.webExport = webExport;
     } catch(error) {
-        dialog.showErrorBox(i18n._('Project Settings Error'), ProjectSettings.filename(rootInkFilePath) + '\n' + error.message);
+        require('./settingsReadError.js').settingsReadError(this, rootInkFilePath, error);
     }
     this.browserWindow.webContents.send('project-settings-changed', this.settings);
     this.refreshWebState();
