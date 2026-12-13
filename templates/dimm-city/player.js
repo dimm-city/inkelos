@@ -142,7 +142,7 @@
     } else if (choosing) {
       for (const choice of story.currentChoices) {
         const button = document.createElement('button');
-        button.type = 'button'; button.className = 'choice'; button.textContent = choice.text;
+        button.type = 'button'; button.className = 'choice'; button.dataset.dcFocus = ''; button.textContent = choice.text;
         const meta = contract.tags(choice.tags || []);
         if (meta.choice_id) button.dataset.choiceId = meta.choice_id;
         button.addEventListener('click', () => choose(choice.index));
@@ -238,7 +238,7 @@
   ui.appearance.value = document.documentElement.dataset.appearance || 'system';
   ui.appearance.addEventListener('change', () => {
     const mode = ui.appearance.value;
-    document.documentElement.dataset.appearance = mode;
+    window.dimmAppearance(mode);
     try { localStorage.setItem('dimm-ink:appearance', mode); ui['appearance-status'].hidden = true; }
     catch {
       ui['appearance-status'].textContent = 'Appearance changed for this visit. This browser could not remember it.';

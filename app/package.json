@@ -9,7 +9,7 @@
     "url": "git+https://github.com/dimm-city/inkelos.git"
   },
   "scripts": {
-    "postinstall": "node ../build/createDocumentnavigation.js && markdown-html resources/Documentation/WritingWithInk.md -s resources/Documentation/documentation.css -o renderer/documentation/embedded.html && npm run build:map",
+    "postinstall": "node ../build/copy-ui-core.cjs && node ../build/createDocumentnavigation.js && markdown-html resources/Documentation/WritingWithInk.md -s resources/Documentation/documentation.css -o renderer/documentation/embedded.html && npm run build:map",
     "start": "electron main-process/main.js",
     "test": "mocha \"test/**/*.test.cjs\"",
     "generate-locale": "node ../build/generateLocale.js",
@@ -57,6 +57,7 @@
   },
   "devDependencies": {
     "@dagrejs/dagre": "^3.1.4",
+    "@dimm-city/ui": "github:dimm-city/ui#f142ca256e003ac708fc3cf33dee18f8ed586930",
     "@electron/packager": "^18.3.2",
     "@eslint/js": "10.0.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",

@@ -33,6 +33,15 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      # @dimm-city/ui is a pinned git dependency: only its prepare script builds the dist/ that
+      # postinstall copies into templates/dimm-city, and npm ci --ignore-scripts skipped it.
+      # Reinstall that one package with scripts on; the rest stay ignored.
+      - name: Build @dimm-city/ui
+        shell: bash
+        run: |
+          rm -rf node_modules/@dimm-city/ui
+          npm install --no-save --ignore-scripts=false --no-audit --no-fund "@dimm-city/ui@$(node -p "require('./package.json').devDependencies['@dimm-city/ui']")"
+          test -f node_modules/@dimm-city/ui/dist/core/tokens.css
       - name: ESLint, FTA and baseline ratchets
         run: npm run quality
       - run: node node_modules/electron/install.js
