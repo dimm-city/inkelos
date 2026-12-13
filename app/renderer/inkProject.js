@@ -247,10 +247,11 @@ InkProject.prototype.startFileWatching = function() {
     if( this.fileWatcher )
         this.fileWatcher.close();
 
+    // fs.watch can fail on one path (EBUSY on Windows while a file is copied in); unheard, chokidar's "error" would throw.
     this.fileWatcher = chokidar.watch(this.mainInk.projectDir, {
         disableGlobbing: true,
         ignored: file => /(^|[/\\])\.narration-stage-/.test(file)
-    });
+    }).on("error", console.warn);
 
     const isInkFile = fileAbsPath => path.extname(fileAbsPath) == '.ink';
 

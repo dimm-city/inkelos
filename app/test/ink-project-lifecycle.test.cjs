@@ -52,6 +52,17 @@ test('real source watching skips narration staging trees and still reloads edite
         assert(!events.some(file => file.includes('.narration-stage-')));
     } finally { await project.fileWatcher?.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });
+test('a watch error on one path (EBUSY while a file is copied in) is handled, not thrown in the renderer', () => {
+    const { EventEmitter } = require('node:events'), watcher = new EventEmitter(), warnings = [];
+    const { project } = fixture(2, () => watcher);
+    const warn = console.warn; console.warn = (...args) => warnings.push(args.join(' '));
+    try {
+        project.mainInk = { projectDir: '/story' }; project.startFileWatching();
+        const busy = Object.assign(new Error("EBUSY: resource busy or locked, watch 'C:\\story\\media\\picked.png'"), { code: 'EBUSY' });
+        assert.doesNotThrow(() => watcher.emit('error', busy));
+        assert.equal(warnings.length, 1); assert.match(warnings[0], /EBUSY/);
+    } finally { console.warn = warn; }
+});
 test('project disposal closes its watcher and disposes files once', () => {
     const { project } = fixture(); let closes = 0, listeners = 0, files = 0;
     project.files = [{ dispose: () => files++ }, { dispose: () => files++ }];
