@@ -76,6 +76,18 @@ function writeWebExport(mainInkPath, value) {
     return write(mainInkPath, settings);
 }
 
+// On Windows another handle (an antivirus scan, a reader) can briefly block replacing the file. Retry for up
+// to about a second, as write-file-atomic and graceful-fs do, before reporting the failure.
+function renameBlocked(from, to) {
+    for (let attempt = 1; ; attempt++) {
+        try { return fs.renameSync(from, to); }
+        catch(error) {
+            if( process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt === 10 ) throw error;
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, attempt * 20);
+        }
+    }
+}
+
 function write(mainInkPath, settings) {
     const file = filename(mainInkPath);
     let mode = 0o644;
@@ -90,7 +102,7 @@ function write(mainInkPath, settings) {
     const temporary = file + '.' + require('crypto').randomUUID() + '.tmp';
     try {
         fs.writeFileSync(temporary, JSON.stringify(settings, null, 4) + '\n', { flag: 'wx', mode });
-        fs.renameSync(temporary, file);
+        renameBlocked(temporary, file);
     } finally {
         fs.rmSync(temporary, { force: true });
     }

@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const yauzl = require('yauzl');
+const { writeAtomic } = require('./project-files.cjs');
 
 async function zipFiles(filename) {
     return new Promise((resolve, reject) => yauzl.open(filename, { lazyEntries: true }, (error, zip) => {
@@ -84,7 +85,7 @@ async function siteDataWorkflow({ app, page, projectDir, menu, setValue, webActi
         await fs.mkdir(path.join(projectDir, 'media'));
         await fs.writeFile(path.join(projectDir, 'media/public.txt'), 'copied as-is');
         const settings = path.join(projectDir, 'story.settings.json');
-        await fs.writeFile(settings, JSON.stringify({ extra: 42, webExport: { template: '/unavailable-template', includeTemplate: false, include: ['media/**'] } }));
+        await writeAtomic(settings, JSON.stringify({ extra: 42, webExport: { template: '/unavailable-template', includeTemplate: false, include: ['media/**'] } }));
         await page.evaluate(filename => require('electron').ipcRenderer.send('project-settings-needs-reload', filename), path.join(projectDir, 'story.ink'));
         await page.waitForFunction(() => document.querySelector('.web-template').textContent.includes('unavailable-template'));
         const output = path.join(projectDir, 'site'); await fs.mkdir(output);
@@ -108,7 +109,7 @@ async function siteDataWorkflow({ app, page, projectDir, menu, setValue, webActi
         assert.deepEqual(saved.webExport.include, ['media/**']);
         const data = await fs.readFile(path.join(output, 'story.js'));
         saved.webExport = { ...saved.webExport, template: null, includeTemplate: true, include: [] };
-        await fs.writeFile(settings, JSON.stringify(saved));
+        await writeAtomic(settings, JSON.stringify(saved));
         await page.evaluate(filename => require('electron').ipcRenderer.send('project-settings-needs-reload', filename), path.join(projectDir, 'story.ink'));
         await page.waitForFunction(() => document.querySelector('.web-template').textContent.includes('Classic'));
         await setValue('Updated story content.\n-> END\n');

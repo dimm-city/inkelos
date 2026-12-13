@@ -69,7 +69,8 @@ describe('Svelte Story Map in the real app', function() {
         const close = async()=>{const button=page.getByRole('button',{name:'Back to map',exact:true});if(await button.isVisible())await button.click();};
         const card = id => page.locator('.svelte-flow__node[data-id="'+id+'"]');
         const select = async id=>{await close();await card(id).getByRole('button',{name:/^Edit /}).click();};
-        const undoSource = async()=>{await page.getByRole('button',{name:'Source',exact:true}).click();await page.locator('#editor .cm-content').focus();await page.keyboard.press(modifier+'+z');await page.getByRole('button',{name:'Visual',exact:true}).click();};
+        // Showing the map re-measures every card in one batch; until then cards are hidden and ports ignore drags.
+        const undoSource = async()=>{await page.getByRole('button',{name:'Source',exact:true}).click();await page.locator('#editor .cm-content').focus();await page.keyboard.press(modifier+'+z');await page.getByRole('button',{name:'Visual',exact:true}).click();await card('story.ink#home').waitFor();};
         const selectSourceText = text=>page.evaluate(text=>{
             const {EditorView}=require('@codemirror/view');const view=EditorView.findFromDOM(document.querySelector('#editor .cm-editor'));
             const from=view.state.doc.toString().indexOf(text);if(from<0)throw Error('Missing source '+text);
@@ -103,12 +104,12 @@ describe('Svelte Story Map in the real app', function() {
             await startCard.getByRole('button',{name:'Route choice: Go home',exact:true}).click({button:'right'});
             await page.getByRole('menuitemradio',{name:'Connector on left',exact:true}).click();
             assert.equal(await value(),originalSource,'Collapsing and connector sides must never change source');
-            await routePort.focus();
+            // Let "Go home" settle on the left before aiming at "Visit market".
+            await startCard.locator('.svelte-flow__handle-left[aria-label="Route choice: Go home"]').waitFor();await routePort.focus();
             // Chromium on macOS opens this via secondary click, not Shift+F10.
             if (process.platform === 'darwin') await routePort.click({button:'right'});
             else await page.keyboard.press('Shift+F10');
-            await page.getByRole('menu',{name:'Story map actions',exact:true}).waitFor();
-            await page.keyboard.press('Escape');assert.equal(await page.getByRole('menu',{name:'Story map actions',exact:true}).count(),0);
+            await page.locator('[role="menu"] :focus').waitFor();await page.keyboard.press('Escape');await page.getByRole('menu',{name:'Story map actions',exact:true}).waitFor({state:'detached'});
             assert.equal(await routePort.evaluate(el=>el===document.activeElement),true);
             await routePort.click({button:'right'});
             await page.getByRole('menuitem',{name:'Change destination…',exact:true}).click();
@@ -145,7 +146,8 @@ describe('Svelte Story Map in the real app', function() {
 
             const text=page.getByRole('textbox',{name:'Text content',exact:true});
             assert.equal((await text.textContent()).trim(),'The market glows.');assert.equal(await page.locator('#editor').isVisible(),false,'Visual mode must not show the full source editor');
-            await text.focus();await page.keyboard.press(modifier+'+a');await page.keyboard.type('A blue lantern glows.');await contains('=== shop ===\nA blue lantern glows.\n-> END');
+            // Insert as one input: keys typed over 500 ms apart split CodeMirror's history, so one undo would not restore it.
+            await text.focus();await page.keyboard.press(modifier+'+a');await page.keyboard.insertText('A blue lantern glows.');await contains('=== shop ===\nA blue lantern glows.\n-> END');
             await page.keyboard.press(modifier+'+z');await contains('The market glows.');
             await page.keyboard.press(modifier+'+Shift+Z');await contains('A blue lantern glows.');
             await select('story.ink#start');await close();
@@ -166,7 +168,7 @@ describe('Svelte Story Map in the real app', function() {
             await page.getByLabel('Connection destination',{exact:true}).selectOption('story.ink#home');await contains('* [Visit market]\n    -> home');
             await undoSource();await contains('* [Visit market]\n    -> shop');
             const viewport=await page.locator('.svelte-flow__viewport').getAttribute('style');
-            await page.getByRole('button',{name:'Source',exact:true}).click();await selectSourceText('-> shop');await page.keyboard.type('-> home');await page.getByRole('button',{name:'Visual',exact:true}).click();
+            await page.getByRole('button',{name:'Source',exact:true}).click();await selectSourceText('-> shop');await page.keyboard.insertText('-> home');await page.getByRole('button',{name:'Visual',exact:true}).click();
             await page.waitForFunction(()=>[...document.querySelectorAll('.svelte-flow__edge-label button')].filter(el=>el.textContent==='home').length===2);
             assert.equal(await page.locator('.svelte-flow__viewport').getAttribute('style'),viewport);await undoSource();
             await page.getByRole('button',{name:'Edit connection to shop',exact:true}).click();
