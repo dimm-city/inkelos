@@ -146,7 +146,8 @@ describe('Svelte Story Map in the real app', function() {
 
             const text=page.getByRole('textbox',{name:'Text content',exact:true});
             assert.equal((await text.textContent()).trim(),'The market glows.');assert.equal(await page.locator('#editor').isVisible(),false,'Visual mode must not show the full source editor');
-            await text.focus();await page.keyboard.press(modifier+'+a');await page.keyboard.type('A blue lantern glows.');await contains('=== shop ===\nA blue lantern glows.\n-> END');
+            // Insert as one input: keys typed over 500 ms apart split CodeMirror's history, so one undo would not restore it.
+            await text.focus();await page.keyboard.press(modifier+'+a');await page.keyboard.insertText('A blue lantern glows.');await contains('=== shop ===\nA blue lantern glows.\n-> END');
             await page.keyboard.press(modifier+'+z');await contains('The market glows.');
             await page.keyboard.press(modifier+'+Shift+Z');await contains('A blue lantern glows.');
             await select('story.ink#start');await close();
@@ -167,7 +168,7 @@ describe('Svelte Story Map in the real app', function() {
             await page.getByLabel('Connection destination',{exact:true}).selectOption('story.ink#home');await contains('* [Visit market]\n    -> home');
             await undoSource();await contains('* [Visit market]\n    -> shop');
             const viewport=await page.locator('.svelte-flow__viewport').getAttribute('style');
-            await page.getByRole('button',{name:'Source',exact:true}).click();await selectSourceText('-> shop');await page.keyboard.type('-> home');await page.getByRole('button',{name:'Visual',exact:true}).click();
+            await page.getByRole('button',{name:'Source',exact:true}).click();await selectSourceText('-> shop');await page.keyboard.insertText('-> home');await page.getByRole('button',{name:'Visual',exact:true}).click();
             await page.waitForFunction(()=>[...document.querySelectorAll('.svelte-flow__edge-label button')].filter(el=>el.textContent==='home').length===2);
             assert.equal(await page.locator('.svelte-flow__viewport').getAttribute('style'),viewport);await undoSource();
             await page.getByRole('button',{name:'Edit connection to shop',exact:true}).click();
