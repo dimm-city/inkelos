@@ -142,7 +142,7 @@
     } else if (choosing) {
       for (const choice of story.currentChoices) {
         const button = document.createElement('button');
-        button.type = 'button'; button.className = 'choice'; button.textContent = choice.text;
+        button.type = 'button'; button.className = 'choice'; button.dataset.dcFocus = ''; button.textContent = choice.text;
         const meta = contract.tags(choice.tags || []);
         if (meta.choice_id) button.dataset.choiceId = meta.choice_id;
         button.addEventListener('click', () => choose(choice.index));

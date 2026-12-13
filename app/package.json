@@ -57,7 +57,7 @@
   },
   "devDependencies": {
     "@dagrejs/dagre": "^3.1.4",
-    "@dimm-city/ui": "github:dimm-city/ui#bf4e9e27dcd81c9ddd5af157edd9e693b51e28ac",
+    "@dimm-city/ui": "github:dimm-city/ui#7488dab703aa1782cfb0b88f58d83f81c8dbe375",
     "@electron/packager": "^18.3.2",
     "@eslint/js": "10.0.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
