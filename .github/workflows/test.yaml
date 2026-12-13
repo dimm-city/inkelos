@@ -59,6 +59,10 @@ jobs:
         # Intel macOS runners need headroom for the full UI suite.
         timeout-minutes: 10
         if: runner.os != 'Linux'
+        # TEMPORARY (PR #10): trace the Windows teardown hang. Remove before merge.
+        env:
+          DEBUG: ${{ runner.os == 'Windows' && 'pw:api,pw:browser*' || '' }}
+          ELECTRON_ENABLE_LOGGING: ${{ runner.os == 'Windows' && '1' || '' }}
         run: npm run test:e2e
       - name: Build native package
         shell: bash
@@ -71,6 +75,10 @@ jobs:
       - name: Packaged author workflows
         timeout-minutes: 10
         shell: bash
+        # TEMPORARY (PR #10): trace the Windows teardown hang. Remove before merge.
+        env:
+          DEBUG: ${{ runner.os == 'Windows' && 'pw:api,pw:browser*' || '' }}
+          ELECTRON_ENABLE_LOGGING: ${{ runner.os == 'Windows' && '1' || '' }}
         run: |
           case "$RUNNER_OS" in
             Linux)
