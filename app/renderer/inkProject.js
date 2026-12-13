@@ -4,6 +4,7 @@ const path = require("path");
 const fs = require("fs");
 const _ = require("lodash");
 const chokidar = require('chokidar');
+const { WATCH_OPTIONS, reconcileExternal } = require('./watchReload.js');
 const WebTemplates = require('../webTemplates.js');
 const ProjectSettings = require('../projectSettings.js');
 const i18n = require('./i18n.js');
@@ -247,10 +248,7 @@ InkProject.prototype.startFileWatching = function() {
     if( this.fileWatcher )
         this.fileWatcher.close();
 
-    this.fileWatcher = chokidar.watch(this.mainInk.projectDir, {
-        disableGlobbing: true,
-        ignored: file => /(^|[/\\])\.narration-stage-/.test(file)
-    });
+    this.fileWatcher = chokidar.watch(this.mainInk.projectDir, WATCH_OPTIONS);
 
     const isInkFile = fileAbsPath => path.extname(fileAbsPath) == '.ink';
 
@@ -295,8 +293,7 @@ InkProject.prototype.startFileWatching = function() {
         const relPath = path.relative(this.mainInk.projectDir, updatedAbsFilePath);
         const file = this.files.find(file => file.relativePath() === relPath);
         if (!file) return;
-        if (this.activeInkFile === file) EditorView.saveCursorPos();
-        await file.reconcileDisk();
+        await reconcileExternal(file, this.activeInkFile === file && EditorView);
         if (this.disposed) return;
         if (this.activeInkFile === file) EditorView.restoreCursorPos();
         this.refreshUnsavedChanges();
