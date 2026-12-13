@@ -169,3 +169,18 @@ test('narration policy is project-owned, validated and preserves export and unre
     assert.equal(fs.readFileSync(file, 'utf8'), before);
     Settings.writeNarration(main, { onSave: 'manual' }); assert.equal(Settings.narration(Settings.read(main)).onSave, 'manual');
 });
+
+test('on Windows a save retries a rename that another handle briefly blocks', function() {
+    const { main, file } = fixture();
+    const rename = fs.renameSync, platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    let blocked = 0;
+    fs.renameSync = (...args) => {
+        if (!blocked++) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+        return rename(...args);
+    };
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try { Settings.writeWebExport(main, { zip: true }); }
+    finally { fs.renameSync = rename; Object.defineProperty(process, 'platform', platform); }
+    assert.equal(blocked, 2);
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).webExport.zip, true);
+});

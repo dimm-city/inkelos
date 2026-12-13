@@ -32,8 +32,9 @@ module.exports = function createWebSettings({ dialog, translate }) {
             this.unsavedWebExport = null;
         } catch(error) {
             this.unsavedWebExport = { ...this.webExport };
-            dialog.showErrorBox(translate('Project settings not saved'),
-                translate('Web export settings are active for this session, but could not be saved.') + '\n' + error.message);
+            // A message box leaves main running; the blocking error box froze it until someone clicked OK.
+            dialog.showMessageBox(this.browserWindow, { type: 'error', message: translate('Project settings not saved'),
+                detail: translate('Web export settings are active for this session, but could not be saved.') + '\n' + error.message });
         }
         this.refreshWebState();
     }

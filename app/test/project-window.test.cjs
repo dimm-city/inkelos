@@ -52,18 +52,18 @@ function fixture() {
 }
 
 test('a session-only template survives saving the story and can be persisted after recovery', async function() {
-    const { win, errors, template, settings } = fixture();
+    const { win, errors, messages, template, settings } = fixture();
     fs.writeFileSync(settings, '{"webExport":{"template":null},"customInkSnippets":[]}');
     fs.chmodSync(settings, 0o444);
     try { fs.accessSync(settings, fs.constants.W_OK); this.skip(); }
     catch (error) { if (!['EACCES', 'EPERM'].includes(error.code)) throw error; }
     try {
         await win.selectWebTemplate(template);
-        assert.equal(errors.length, 1);
+        assert.equal(messages.length, 1); assert.deepEqual(errors, []);
         assert.equal(Settings.read(win.mainInkAbsPath).webExport.template, null);
         win.refreshProjectSettings(win.mainInkAbsPath);
         assert.equal(win.webExport.template, template);
-        assert.equal(errors.length, 1, 'Saving the story should not repeat the preference warning');
+        assert.equal(messages.length, 1, 'Saving the story should not repeat the preference warning');
     } finally { fs.chmodSync(settings, 0o644); }
     await win.selectWebTemplate(template);
     assert.equal(Settings.webExport(Settings.read(win.mainInkAbsPath), win.mainInkAbsPath).template, template);
@@ -177,7 +177,7 @@ test('Save As retains export inclusion settings while resetting the old destinat
 });
 
 test('export options persist per project and invalid or failed writes use existing settings handling', () => {
-    const { win, settings, errors } = fixture();
+    const { win, settings, errors, messages } = fixture();
     for (const enabled of [true, false]) {
         for (const key of ['generateNarration', 'zip']) win.setExportOption({ key, value: enabled });
         win.refreshProjectSettings(win.mainInkAbsPath);
@@ -187,7 +187,7 @@ test('export options persist per project and invalid or failed writes use existi
     for (const value of [{ key: 'zip', value: 'false' }, { key: 'unknown', value: true }]) assert.throws(() => win.setExportOption(value), /valid export/);
     assert.equal(fs.readFileSync(settings, 'utf8'), original);
     fs.chmodSync(settings, 0o444); win.setExportOption({ key: 'zip', value: true });
-    assert.equal(errors.length, 1); assert.match(errors[0][1], /session/);
+    assert.deepEqual(errors, []); assert.equal(messages.length, 1); assert.match(messages[0][1].detail, /session/);
     assert.equal(win.webExport.zip, true); assert.equal(fs.readFileSync(settings, 'utf8'), original);
 });
 
@@ -216,10 +216,10 @@ test('new and untitled stories default to including media and retain the toggle 
     assert.deepEqual(Settings.webExport(Settings.read(main), main).include, []);
 });
 test('failed media setting writes use the existing session-only error handling', () => {
-    const { win, settings, errors } = fixture();
+    const { win, settings, errors, messages } = fixture();
     fs.writeFileSync(settings, '{}'); fs.chmodSync(settings, 0o444);
     win.setIncludeMedia(false);
-    assert.equal(errors.length, 1); assert.match(errors[0][1], /session/);
+    assert.deepEqual(errors, []); assert.equal(messages.length, 1); assert.match(messages[0][1].detail, /session/);
     assert.equal(fs.readFileSync(settings, 'utf8'), '{}');
     assert.deepEqual(Array.from(win.webExport.include), []);
 });
